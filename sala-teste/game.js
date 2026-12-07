@@ -9,6 +9,7 @@ const SPEED = 230;                    // px/s
 const WALK_FPS = 22;                  // 16 quadros por passada
 const AIM_FPS = 14;
 const SHOT_FPS = 40;
+const RELOAD_TIME = 1.0;               // 16 quadros da animação de recarga
 const BULLET_SPEED = 900;
 const MAG = 6;
 
@@ -46,7 +47,7 @@ async function loadSet(key, pathFor, count) {
     if (!info) return;
     const frames = await Promise.all(Array.from({ length: count }, (_, i) => loadImg(pathFor(d, i))));
     if (frames.some(f => !f)) return;
-    out[d] = { frames, ax: info.ax, ay: info.ay, flash: info.flash || 0 };
+    out[d] = { frames, ax: info.ax, ay: info.ay, flash: info.flash || 0, fx: info.fx, fy: info.fy };
   }));
   return Object.keys(out).length === 16 ? out : null;
 }
@@ -55,7 +56,7 @@ const anim = p => (d, i) => BASE + p + "/" + d + "/" + i + ".png";
 
 const A = {};
 async function loadAll() {
-  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.icon] = await Promise.all([
+  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.reload, A.icon] = await Promise.all([
     loadSet("idle", still("rotacoes"), 1),
     loadSet("walk", anim("andar"), FRAMES),
     loadSet("gunIdle", still("revolver/rotacoes"), 1),
@@ -63,12 +64,14 @@ async function loadAll() {
     loadSet("aimIdle", still("mira/rotacoes"), 1),
     loadSet("aimLoop", anim("mira/parado"), FRAMES),
     loadSet("shot", anim("mira/tiro"), FRAMES),
+    loadSet("reload", anim("revolver/recarregar"), FRAMES),
     loadImg("../itens/revolver.png"),
   ]);
   // Sem os arquivos de mira, cai para a pose com revólver.
   A.aimIdle = A.aimIdle || A.gunIdle;
   A.aimLoop = A.aimLoop || A.aimIdle;
   A.shot = A.shot || A.aimLoop;
+  A.reload = A.reload || A.gunIdle;
 }
 
 // ---------- entrada ----------
@@ -101,11 +104,11 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.le
 let debug = false;
 const player = {
   x: W / 2, y: ROOM.y + ROOM.h - 90, vx: 0, vy: 0,
-  dir: 0, hasGun: false, state: 'idle', // idle | walk | aim | shot
+  dir: 0, hasGun: false, state: 'idle', // idle | walk | aim | shot | reload
   frame: 0, t: 0, shotFired: false, ammo: MAG, reloadT: 0, aimAngle: Math.PI / 2,
 };
 const pickup = { x: W / 2, y: ROOM.y + 140, taken: false, t: 0 };
-const bullets = [], puffs = [], popups = [];
+const bullets = [], puffs = [], popups = [], flashes = [], casings = [];
 
 function dirIndex(dx, dy) {
   let a = Math.atan2(dx, dy);           // 0 = sul (baixo), +90° = leste
@@ -118,7 +121,7 @@ function aimVec() {
 }
 function reload() {
   if (!player.hasGun || player.ammo === MAG || player.reloadT > 0) return;
-  player.reloadT = 0.9;
+  player.reloadT = RELOAD_TIME; player.casingsOut = false;
 }
 
 function setState(s) {
@@ -128,16 +131,22 @@ function setState(s) {
 
 function update(dt) {
   pickup.t += dt;
-  if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { player.ammo = MAG; popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'recarregado' }); } }
+  if (player.reloadT > 0) {
+    player.reloadT -= dt;
+    // cápsulas vazias caem quando o tambor abre (~30% da animação)
+    if (!player.casingsOut && player.reloadT < RELOAD_TIME * 0.7) { player.casingsOut = true; dropCasings(MAG - player.ammo); }
+    if (player.reloadT <= 0) { player.reloadT = 0; player.ammo = MAG; popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'recarregado' }); }
+  }
 
-  const aiming = player.hasGun && mouse.right;
+  const reloading = player.reloadT > 0;
+  const aiming = player.hasGun && mouse.right && !reloading;
   const wantShot = player.hasGun && mouse.leftPressed;
   mouse.leftPressed = false;
 
   // --- disparo ---
   if (wantShot && player.state !== 'shot') {
     if (player.reloadT > 0) { /* recarregando */ }
-    else if (player.ammo <= 0) { popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'click! (R)' }); }
+    else if (player.ammo <= 0) { popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'click!' }); reload(); }
     else {
       const v = aimVec();
       player.dir = dirIndex(v.dx, v.dy);
@@ -174,6 +183,10 @@ function update(dt) {
     player.aimAngle = Math.atan2(v.dy, v.dx);
     setState('aim');
     player.t += dt * AIM_FPS; player.frame = Math.floor(player.t) % FRAMES;
+  } else if (reloading && !ix && !iy) {
+    // recarga parada: quadro acompanha o tempo, termina junto com o recarregamento
+    if (player.state !== 'reload') { player.state = 'reload'; player.t = 0; }
+    player.frame = Math.min(FRAMES - 1, Math.floor((1 - player.reloadT / RELOAD_TIME) * FRAMES));
   } else if (ix || iy) {
     player.dir = dirIndex(ix, iy);
     setState('walk');
@@ -202,18 +215,47 @@ function update(dt) {
   remove(bullets);
   for (const p of puffs) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; if (p.t > p.life) p.dead = true; }
   remove(puffs);
+  for (const f of flashes) { f.t += dt; if (f.t > f.life) f.dead = true; }
+  remove(flashes);
+  for (const c of casings) {
+    c.t += dt; c.vz -= 900 * dt; c.z += c.vz * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
+    if (c.z < 0) { c.z = 0; c.vz = -c.vz * 0.45; c.vx *= 0.6; c.vy *= 0.6; c.vr *= 0.6; }
+    if (c.t > 2.2) c.dead = true;
+  }
+  remove(casings);
   for (const p of popups) { p.t += dt; if (p.t > 1.1) p.dead = true; }
   remove(popups);
 }
 function remove(arr) { for (let i = arr.length - 1; i >= 0; i--) if (arr[i].dead) arr.splice(i, 1); }
 
+// boca do cano: ponto do clarão no sprite de tiro (sprites-data.js), ou estimativa pela mira
+function muzzle() {
+  const d = A.shot[DIRS[player.dir]];
+  if (d && d.fx != null) return { x: player.x - d.ax + d.fx, y: player.y - d.ay + d.fy };
+  const a = player.aimAngle;
+  return { x: player.x + Math.cos(a) * 62, y: player.y - 70 + Math.sin(a) * 62 };
+}
+
 function fire() {
   player.ammo--;
-  const a = player.aimAngle;
-  const mx = player.x + Math.cos(a) * 62, my = player.y - 70 + Math.sin(a) * 62;
-  bullets.push({ x: mx, y: my, vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED, t: 0, trail: [] });
-  for (let i = 0; i < 5; i++) puffs.push({ x: mx, y: my, vx: Math.cos(a + (Math.random() - .5)) * 140, vy: Math.sin(a + (Math.random() - .5)) * 140, t: 0, life: 0.25 });
+  const m = muzzle();
+  // a bala sai do cano em direção ao cursor
+  let a = player.aimAngle;
+  if (Math.hypot(mouse.x - m.x, mouse.y - m.y) > 40) a = Math.atan2(mouse.y - m.y, mouse.x - m.x);
+  bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED, t: 0, trail: [] });
+  for (let i = 0; i < 5; i++) puffs.push({ x: m.x, y: m.y, vx: Math.cos(a + (Math.random() - .5)) * 140, vy: Math.sin(a + (Math.random() - .5)) * 140, t: 0, life: 0.25 });
+  // clarão de luz: ilumina o personagem, o chão e as paredes por um instante
+  flashes.push({ x: m.x, y: m.y, a, t: 0, life: 0.16, seed: Math.random() * 6.28 });
   shake = 4;
+}
+
+function dropCasings(n) {
+  const m = { x: player.x + (player.dir > 8 ? -14 : 14), y: player.y - 60 };
+  for (let i = 0; i < n; i++) {
+    casings.push({ x: m.x + (Math.random() - .5) * 10, y: player.y - 4 + Math.random() * 10, z: 60 + Math.random() * 10,
+      vx: (Math.random() - .5) * 120, vy: (Math.random() - .2) * 50, vz: 120 + Math.random() * 120,
+      rot: Math.random() * 6.28, vr: (Math.random() - .5) * 30, t: -i * 0.04 });
+  }
 }
 
 // ---------- desenho ----------
@@ -255,6 +297,7 @@ function currentAnim() {
   if (st === 'walk') return A.gunWalk;
   if (st === 'aim') return A.aimLoop;
   if (st === 'shot') return A.shot;
+  if (st === 'reload') return A.reload;
   return A.gunIdle;
 }
 
@@ -337,6 +380,7 @@ function draw() {
   g.drawImage(floorCanvas, 0, 0);
   // ordena por y: ícone e jogador
   const items = [{ y: pickup.y, f: drawPickup }, { y: player.y, f: drawPlayer }].sort((a, b) => a.y - b.y);
+  drawCasings();
   for (const it of items) it.f();
   drawBullets();
   // luz da vela do jogador
@@ -344,8 +388,67 @@ function draw() {
   const lg = g.createRadialGradient(lx, ly, 30, lx, ly, 520);
   lg.addColorStop(0, 'rgba(255,200,120,0.10)'); lg.addColorStop(0.5, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(5,2,0,0.45)');
   g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  drawFlashes();
   g.restore();
   drawHud();
+}
+
+// luz do disparo: brilho quente que se espalha pela sala e some rápido
+function drawFlashes() {
+  if (!flashes.length) return;
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  for (const f of flashes) {
+    const k = 1 - f.t / f.life;            // 1 -> 0
+    const e = k * k;                         // apaga rápido, cauda suave
+    // 1) clarão amplo na sala (ilumina chão, paredes e o próprio personagem)
+    const R = 340 + 80 * (1 - k);
+    const wide = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+    wide.addColorStop(0, `rgba(255,214,140,${0.75 * e})`);
+    wide.addColorStop(0.35, `rgba(255,160,70,${0.3 * e})`);
+    wide.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = wide; g.fillRect(f.x - R, f.y - R, R * 2, R * 2);
+    // 2) poça de luz no chão, embaixo do jogador
+    g.save(); g.translate(player.x, player.y); g.scale(1, 0.35);
+    const pool = g.createRadialGradient(0, 0, 0, 0, 0, 180);
+    pool.addColorStop(0, `rgba(255,200,120,${0.35 * e})`); pool.addColorStop(1, 'rgba(255,200,120,0)');
+    g.fillStyle = pool; g.beginPath(); g.arc(0, 0, 180, 0, 7); g.fill(); g.restore();
+    // 3) núcleo branco-quente na boca do cano
+    const core = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, 70);
+    core.addColorStop(0, `rgba(255,255,235,${0.95 * k})`);
+    core.addColorStop(0.3, `rgba(255,230,150,${0.6 * k})`);
+    core.addColorStop(1, 'rgba(255,190,90,0)');
+    g.fillStyle = core; g.beginPath(); g.arc(f.x, f.y, 70, 0, 7); g.fill();
+    // 4) raios de luz em leque na direção do tiro
+    g.save(); g.translate(f.x, f.y); g.rotate(f.a);
+    for (let i = 0; i < 5; i++) {
+      const sp = (i - 2) * 0.22 + Math.sin(f.seed + i * 1.7) * 0.06;
+      const L = (140 + 60 * Math.sin(f.seed * 3 + i)) * (0.6 + 0.4 * k);
+      g.save(); g.rotate(sp);
+      const ray = g.createLinearGradient(0, 0, L, 0);
+      ray.addColorStop(0, `rgba(255,245,200,${0.55 * k})`); ray.addColorStop(1, 'rgba(255,200,120,0)');
+      g.fillStyle = ray; g.beginPath(); g.moveTo(0, -3); g.lineTo(L, -10); g.lineTo(L, 10); g.lineTo(0, 3); g.closePath(); g.fill();
+      g.restore();
+    }
+    g.restore();
+  }
+  g.restore();
+}
+
+// cápsulas de latão caindo e quicando no chão durante a recarga
+function drawCasings() {
+  for (const c of casings) {
+    if (c.t < 0) continue;
+    const fade = Math.min(1, (2.2 - c.t) / 0.5);
+    g.globalAlpha = fade;
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(c.x, c.y, 5, 2, 0, 0, 7); g.fill();
+    g.save(); g.translate(c.x, c.y - c.z); g.rotate(c.rot);
+    g.fillStyle = '#d9b46a'; g.strokeStyle = '#0d0907'; g.lineWidth = 2;
+    g.beginPath(); g.rect(-6, -3, 12, 6); g.fill(); g.stroke();
+    g.fillStyle = '#f3dc9a'; g.fillRect(-4, -2, 6, 2);
+    g.restore();
+  }
+  g.globalAlpha = 1;
 }
 
 let last = 0;
