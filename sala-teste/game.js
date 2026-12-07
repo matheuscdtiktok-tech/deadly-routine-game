@@ -9,6 +9,9 @@ const SPEED = 230;                    // px/s
 const WALK_FPS = 22;                  // 16 quadros por passada
 const AIM_FPS = 14;
 const SHOT_FPS = 40;
+const ROLL_TIME = 0.56;                // 16 quadros da cambalhota
+const ROLL_DIST = 240;                 // px percorridos na rolada
+const ROLL_COOLDOWN = 0.12;
 const RELOAD_TIME = 1.0;               // 16 quadros da animação de recarga
 const BULLET_SPEED = 900;
 const MAG = 6;
@@ -56,7 +59,7 @@ const anim = p => (d, i) => BASE + p + "/" + d + "/" + i + ".png";
 
 const A = {};
 async function loadAll() {
-  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.reload, A.icon] = await Promise.all([
+  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.reload, A.roll, A.gunRoll, A.icon] = await Promise.all([
     loadSet("idle", still("rotacoes"), 1),
     loadSet("walk", anim("andar"), FRAMES),
     loadSet("gunIdle", still("revolver/rotacoes"), 1),
@@ -65,6 +68,8 @@ async function loadAll() {
     loadSet("aimLoop", anim("mira/parado"), FRAMES),
     loadSet("shot", anim("mira/tiro"), FRAMES),
     loadSet("reload", anim("revolver/recarregar"), FRAMES),
+    loadSet("roll", anim("rolar"), FRAMES),
+    loadSet("gunRoll", anim("revolver/rolar"), FRAMES),
     loadImg("../itens/revolver.png"),
   ]);
   // Sem os arquivos de mira, cai para a pose com revólver.
@@ -72,6 +77,8 @@ async function loadAll() {
   A.aimLoop = A.aimLoop || A.aimIdle;
   A.shot = A.shot || A.aimLoop;
   A.reload = A.reload || A.gunIdle;
+  A.roll = A.roll || A.walk;
+  A.gunRoll = A.gunRoll || A.roll;
 }
 
 // ---------- entrada ----------
@@ -81,6 +88,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'F3') { debug = !debug; e.preventDefault(); }
   if (e.code === 'KeyR') reload();
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) player.rollBuffer = 0.15; // guarda o aperto por um instante
 });
 addEventListener('keyup', e => keys[e.code] = false);
 function toLogical(e) {
@@ -104,8 +112,9 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.le
 let debug = false;
 const player = {
   x: W / 2, y: ROOM.y + ROOM.h - 90, vx: 0, vy: 0,
-  dir: 0, hasGun: false, state: 'idle', // idle | walk | aim | shot | reload
+  dir: 0, hasGun: false, state: 'idle', // idle | walk | aim | shot | reload | roll
   frame: 0, t: 0, shotFired: false, ammo: MAG, reloadT: 0, aimAngle: Math.PI / 2,
+  rollBuffer: 0, rollCd: 0, invuln: false,
 };
 const pickup = { x: W / 2, y: ROOM.y + 140, taken: false, t: 0 };
 const bullets = [], puffs = [], popups = [], flashes = [], casings = [];
@@ -137,6 +146,12 @@ function update(dt) {
     if (!player.casingsOut && player.reloadT < RELOAD_TIME * 0.7) { player.casingsOut = true; dropCasings(MAG - player.ammo); }
     if (player.reloadT <= 0) { player.reloadT = 0; player.ammo = MAG; popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'recarregado' }); }
   }
+
+  // --- rolada (Shift) ---
+  player.rollCd = Math.max(0, player.rollCd - dt);
+  player.rollBuffer = Math.max(0, player.rollBuffer - dt);
+  if (player.rollBuffer > 0 && player.state !== 'roll' && player.rollCd <= 0) { player.rollBuffer = 0; startRoll(); }
+  if (player.state === 'roll') { updateRoll(dt); mouse.leftPressed = false; return updateWorld(dt); }
 
   const reloading = player.reloadT > 0;
   const aiming = player.hasGun && mouse.right && !reloading;
@@ -196,6 +211,43 @@ function update(dt) {
     setState('idle');
   }
 
+  updateWorld(dt);
+}
+
+// cambalhota: vai na direção das setas (ou para onde está virado), com aceleração suave
+function startRoll() {
+  let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  let iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  if (ix || iy) player.dir = dirIndex(ix, iy);
+  const a = player.dir * Math.PI / 8;   // direção exata do sprite escolhido
+  player.rollDx = Math.sin(a); player.rollDy = Math.cos(a);
+  player.rollPrev = 0;
+  player.state = 'roll'; player.t = 0; player.frame = 0; player.shotFired = false;
+  dust(player.x, player.y, 5);
+}
+function updateRoll(dt) {
+  player.t += dt;
+  const u = Math.min(1, player.t / ROLL_TIME);
+  // devagar no agachar, rápido no meio, freia ao levantar
+  const s = (1 - Math.cos(Math.PI * u)) / 2;
+  const step = (s - player.rollPrev) * ROLL_DIST; player.rollPrev = s;
+  player.x = Math.max(ROOM.x + 28, Math.min(ROOM.x + ROOM.w - 28, player.x + player.rollDx * step));
+  player.y = Math.max(ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.rollDy * step));
+  player.frame = Math.min(FRAMES - 1, Math.floor(u * FRAMES));
+  player.invuln = u > 0.1 && u < 0.8;     // janela de invencibilidade (para os inimigos)
+  if (Math.random() < 0.5 && u > 0.15 && u < 0.85) dust(player.x, player.y, 1);
+  if (u >= 1) {
+    player.invuln = false; player.rollCd = ROLL_COOLDOWN; dust(player.x, player.y, 4);
+    // sai andando sem tranco
+    player.vx = player.rollDx * SPEED * 0.6; player.vy = player.rollDy * SPEED * 0.6;
+    setState('idle');
+  }
+}
+function dust(x, y, n) {
+  for (let i = 0; i < n; i++) puffs.push({ x: x + (Math.random() - .5) * 30, y: y - 4, vx: (Math.random() - .5) * 90, vy: -Math.random() * 40, t: 0, life: 0.4 + Math.random() * 0.2, dust: true });
+}
+
+function updateWorld(dt) {
   // --- pegar arma ---
   if (!pickup.taken && Math.hypot(player.x - pickup.x, player.y - pickup.y) < 48) {
     pickup.taken = true; player.hasGun = true; player.ammo = MAG;
@@ -293,11 +345,12 @@ function buildRoom() {
 
 function currentAnim() {
   const st = player.state;
-  if (!player.hasGun) return st === 'walk' ? A.walk : A.idle;
+  if (!player.hasGun) return st === 'roll' ? A.roll : st === 'walk' ? A.walk : A.idle;
   if (st === 'walk') return A.gunWalk;
   if (st === 'aim') return A.aimLoop;
   if (st === 'shot') return A.shot;
   if (st === 'reload') return A.reload;
+  if (st === 'roll') return A.gunRoll;
   return A.gunIdle;
 }
 
@@ -334,7 +387,7 @@ function drawBullets() {
   }
   for (const p of puffs) {
     const k = 1 - p.t / p.life;
-    g.fillStyle = p.star ? `rgba(255,225,150,${k})` : `rgba(235,220,190,${k})`;
+    g.fillStyle = p.star ? `rgba(255,225,150,${k})` : p.dust ? `rgba(150,120,90,${k * 0.7})` : `rgba(235,220,190,${k})`;
     g.strokeStyle = `rgba(13,9,7,${k})`; g.lineWidth = 2;
     g.beginPath(); g.arc(p.x, p.y, (p.star ? 5 : 8) * (0.5 + k), 0, 7); g.fill(); g.stroke();
   }

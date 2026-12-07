@@ -12,7 +12,8 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - Encoste no **revólver** para pegá-lo
 - **Botão direito (segurar):** mirar
 - **Botão esquerdo:** atirar
-- **R:** recarregar
+- **R:** recarregar (atirar sem bala também recarrega)
+- **Shift:** rolar (cambalhota na direção das setas; sem setas, para onde ele está virado)
 - **F3:** debug
 
 ## Pastas
