@@ -2,7 +2,9 @@
 
 Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hose dos anos 1930, com um toque macabro.
 
-**Jogar:** abra a página do GitHub Pages deste repositório, ou dê dois cliques em `JOGAR.bat`.
+**Jogar online:** https://matheuscdtiktok-tech.github.io/deadly-routine-game/
+
+**Jogar no computador:** dê dois cliques em `JOGAR.bat`.
 
 ## Controles (sala de teste)
 
