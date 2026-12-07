@@ -9,6 +9,7 @@ const SPEED = 230;                    // px/s
 const WALK_FPS = 22;                  // 16 quadros por passada
 const AIM_FPS = 14;
 const SHOT_FPS = 40;
+const SHOT_TIME = 0.17;                // pose padrão: duração do coice do tiro
 const IDLE_FPS = 9;                    // respiração lenta (vai e volta, sem emenda)
 const FIRE_CD = 0.2;                    // intervalo mínimo entre tiros
 const AIM_HOLD = 0.6;                   // depois de atirar, continua virado para a mira
@@ -62,8 +63,9 @@ const still = p => (d) => BASE + p + "/" + d + ".png";
 const anim = p => (d, i) => BASE + p + "/" + d + "/" + i + ".png";
 
 const A = {};
+let STD = false;                        // true quando a pose padrão (mira/padrao) carregou
 async function loadAll() {
-  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.reload, A.roll, A.gunRoll, A.runAim, A.idleLoop, A.gunIdleLoop, A.icon] = await Promise.all([
+  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.reload, A.roll, A.gunRoll, A.runAim, A.idleLoop, A.gunIdleLoop, A.icon, A.aimStd] = await Promise.all([
     loadSet("idle", still("rotacoes"), 1),
     loadSet("walk", anim("andar"), FRAMES),
     loadSet("gunIdle", still("revolver/rotacoes"), 1),
@@ -78,7 +80,11 @@ async function loadAll() {
     loadSet("idleLoop", anim("parado"), FRAMES),
     loadSet("gunIdleLoop", anim("revolver/parado"), FRAMES),
     loadImg("../itens/revolver.png"),
+    loadSet("aimStd", still("mira/padrao"), 1),
   ]);
+  // Pose padrão de mira: a MESMA pose em todas as direções (oeste = leste espelhado).
+  // Mirar e atirar usam ela; o tiro é o coice desenhado pelo jogo (recuo + achatamento + clarão).
+  if (A.aimStd) { STD = true; A.aimIdle = A.aimLoop = A.shot = A.aimStd; }
   // Sem os arquivos de mira, cai para a pose com revólver.
   A.aimIdle = A.aimIdle || A.gunIdle;
   A.aimLoop = A.aimLoop || A.aimIdle;
@@ -207,6 +213,7 @@ function update(dt) {
     else if (player.fireCd <= 0) {
       player.dir = player.aimDir; player.aimHold = AIM_HOLD; player.fireCd = FIRE_CD;
       if (moving) { fire(); }             // correndo: pernas seguem, o tiro sai na hora
+      else if (STD) { setState('shot'); fire(); player.shotFired = true; }
       else {
         setState('shot');
         // começa um quadro antes do clarão para o tiro sair na hora do clique
@@ -225,7 +232,10 @@ function update(dt) {
   const fighting = armed && !reloading && (aiming || player.aimHold > 0 || player.state === 'shot');
   const wasMoving = player.state === 'walk' || player.state === 'runAim';
   if (moving && !wasMoving) player.walkT = 0;   // começa a passada do início
-  if (player.state === 'shot') {
+  if (player.state === 'shot' && STD) {
+    player.t += dt; player.frame = 0;
+    if (player.t >= SHOT_TIME) setState(aiming || player.aimHold > 0 ? 'aim' : 'idle');
+  } else if (player.state === 'shot') {
     player.t += dt * SHOT_FPS;
     player.frame = Math.floor(player.t);
     if (!player.shotFired && player.frame >= player.flashFrame) { fire(); player.shotFired = true; }
@@ -424,7 +434,14 @@ function drawPlayer() {
   g.beginPath(); g.ellipse(player.x, player.y, 30, 9, 0, 0, Math.PI * 2); g.fill();
   // coice do revólver: empurra o corpo um pouco para trás da mira
   const rx = -Math.cos(player.aimAngle) * player.recoil * 6, ry = -Math.sin(player.aimAngle) * player.recoil * 4;
-  g.drawImage(im, Math.round(player.x - d.ax + rx), Math.round(player.y - d.ay + ry));
+  const st = player.state;
+  if (STD && player.hasGun && (st === 'aim' || st === 'shot' || st === 'runAim')) {
+    // coice cartoon igual em todas as direções: estica de lado e achata um pouco, preso nos pés
+    const r = player.recoil, sx = 1 + 0.07 * r, sy = 1 - 0.06 * r;
+    g.save(); g.imageSmoothingEnabled = false;
+    g.translate(Math.round(player.x + rx), Math.round(player.y + ry)); g.scale(sx, sy);
+    g.drawImage(im, -d.ax, -d.ay); g.restore();
+  } else g.drawImage(im, Math.round(player.x - d.ax + rx), Math.round(player.y - d.ay + ry));
   if (debug) { g.strokeStyle = '#0f0'; g.strokeRect(Math.round(player.x - d.ax), Math.round(player.y - d.ay), im.width, im.height); g.fillStyle = '#f00'; g.fillRect(player.x - 2, player.y - 2, 4, 4); }
 }
 function drawPickup() {

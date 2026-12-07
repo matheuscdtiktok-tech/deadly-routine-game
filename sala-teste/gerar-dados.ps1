@@ -118,6 +118,31 @@ foreach ($d in $dirs) { if (-not $out.shot.Contains($d)) { continue }
   $base0 = [Px]::Warm([Px]::Load((Join-Path $base "mira/parado/$d/0.png")))
   $t = @(); for ($i = 0; $i -lt 16; $i++) { if ([Px]::Warm([Px]::Load((Join-Path $base "mira/tiro/$d/$i.png"))) -gt $base0 + 0.2) { $t += $i } }
   $out.shot[$d].tint = $t }
+# --- pose padrão de mira (mira/padrao): mesma pose nas 16 direções, lado oeste espelhado do leste ---
+# boca do cano = pixel opaco mais longe do peito dentro de um cone estreito na direção da mira
+$std = [ordered]@{}
+$fixoStd = @{ 'south' = @(65, 60); 'north' = @(66, 50); 'south-south-east' = @(100, 52); 'south-south-west' = @(27, 52); 'north-north-east' = @(97, 37); 'north-north-west' = @(30, 37) }   # arma apontada para a câmera / escondida atrás do corpo
+foreach ($d in $dirs) {
+  $f = Join-Path $base "mira/padrao/$d.png"; if (-not (Test-Path $f)) { continue }
+  $a = Get-Anchor $f; $p = Get-Bits $f; $w = $p.stride / 4
+  $i8 = [array]::IndexOf($dirs, $d); $ang = $i8 * [math]::PI / 8
+  $ux = [math]::Sin($ang); $uy = [math]::Cos($ang); $cx = $a.ax; $cy = $a.ay - 65
+  $best = $null; $bd = 0
+  for ($y = 0; $y -lt $p.h; $y++) { for ($x = 0; $x -lt $p.w; $x++) {
+    if ($p.b[$y * $p.stride + $x * 4 + 3] -lt 120) { continue }
+    $dx = $x - $cx; $dy = $y - $cy; $l = [math]::Sqrt($dx * $dx + $dy * $dy); if ($l -lt 20) { continue }
+    $along = $dx * $ux + $dy * $uy; if ($along / $l -lt 0.9) { continue }
+    if ($along -gt $bd) { $bd = $along; $best = @($x, $y) } } }
+  # âncora pelos pés (as últimas linhas), não pelo sprite inteiro: o braço esticado não puxa o corpo de lado
+  $fx0 = $p.w; $fx1 = 0
+  for ($y = $a.ay - 10; $y -le $a.ay; $y++) { for ($x = 0; $x -lt $p.w; $x++) { if ($p.b[$y * $p.stride + $x * 4 + 3] -gt 40) { if ($x -lt $fx0) { $fx0 = $x }; if ($x -gt $fx1) { $fx1 = $x } } } }
+  $o = [ordered]@{ ax = ($fx0 + $fx1) / 2; ay = $a.ay }
+  $key = $dirs[$i8]
+  if ($fixoStd.Contains($key)) { $o.fx = $fixoStd[$key][0]; $o.fy = $fixoStd[$key][1] }
+  elseif ($best) { $o.fx = $best[0]; $o.fy = $best[1] }
+  $std[$d] = $o
+}
+$out.aimStd = $std
 $json = $out | ConvertTo-Json -Depth 5 -Compress
 Set-Content -Path (Join-Path $PSScriptRoot 'sprites-data.js') -Value ("window.SPRITE_DATA = $json;") -Encoding utf8
 Write-Output 'sprites-data.js gerado'
