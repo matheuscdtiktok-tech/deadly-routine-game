@@ -1,0 +1,365 @@
+// DEADLY ROUTINE — sala de teste de movimentação.
+// Spawn sem arma -> pega o ícone do revólver -> anda armado.
+// Botão direito: mira (vira para o mouse). Botão esquerdo: atira.
+'use strict';
+
+const W = 1280, H = 768;              // resolução lógica
+const ROOM = { x: 96, y: 150, w: W - 192, h: H - 210 }; // área andável (chão)
+const SPEED = 230;                    // px/s
+const WALK_FPS = 22;                  // 16 quadros por passada
+const AIM_FPS = 14;
+const SHOT_FPS = 40;
+const BULLET_SPEED = 900;
+const MAG = 6;
+
+const DIRS = ['south','south-south-east','south-east','east-south-east','east','east-north-east','north-east','north-north-east',
+              'north','north-north-west','north-west','west-north-west','west','west-south-west','south-west','south-south-west'];
+const FRAMES = 16;
+const BASE = '../coveiro/';
+
+// ---------- carregamento ----------
+const canvas = document.getElementById('c');
+const g = canvas.getContext('2d');
+canvas.width = W; canvas.height = H;
+
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  canvas.style.width = Math.floor(W * s) + 'px';
+  canvas.style.height = Math.floor(H * s) + 'px';
+  canvas.style.marginTop = Math.floor((innerHeight - H * s) / 2) + 'px';
+}
+addEventListener('resize', fit); fit();
+
+function loadImg(src) {
+  return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+}
+
+// Pés e quadro do clarão vêm de sprites-data.js (gerado por gerar-dados.ps1),
+// assim o jogo roda abrindo o index.html direto, sem servidor.
+const DATA = window.SPRITE_DATA || {};
+
+// anim[dir] = { frames: [img], ax, ay, flash }
+async function loadSet(key, pathFor, count) {
+  const out = {};
+  await Promise.all(DIRS.map(async d => {
+    const info = DATA[key] && DATA[key][d];
+    if (!info) return;
+    const frames = await Promise.all(Array.from({ length: count }, (_, i) => loadImg(pathFor(d, i))));
+    if (frames.some(f => !f)) return;
+    out[d] = { frames, ax: info.ax, ay: info.ay, flash: info.flash || 0 };
+  }));
+  return Object.keys(out).length === 16 ? out : null;
+}
+const still = p => (d) => BASE + p + "/" + d + ".png";
+const anim = p => (d, i) => BASE + p + "/" + d + "/" + i + ".png";
+
+const A = {};
+async function loadAll() {
+  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.icon] = await Promise.all([
+    loadSet("idle", still("rotacoes"), 1),
+    loadSet("walk", anim("andar"), FRAMES),
+    loadSet("gunIdle", still("revolver/rotacoes"), 1),
+    loadSet("gunWalk", anim("revolver/andar"), FRAMES),
+    loadSet("aimIdle", still("mira/rotacoes"), 1),
+    loadSet("aimLoop", anim("mira/parado"), FRAMES),
+    loadSet("shot", anim("mira/tiro"), FRAMES),
+    loadImg("../itens/revolver.png"),
+  ]);
+  // Sem os arquivos de mira, cai para a pose com revólver.
+  A.aimIdle = A.aimIdle || A.gunIdle;
+  A.aimLoop = A.aimLoop || A.aimIdle;
+  A.shot = A.shot || A.aimLoop;
+}
+
+// ---------- entrada ----------
+const keys = {};
+const mouse = { x: W / 2, y: H / 2, left: false, right: false, leftPressed: false };
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'F3') { debug = !debug; e.preventDefault(); }
+  if (e.code === 'KeyR') reload();
+});
+addEventListener('keyup', e => keys[e.code] = false);
+function toLogical(e) {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height;
+}
+addEventListener('mousemove', toLogical);
+addEventListener('mousedown', e => {
+  toLogical(e);
+  if (e.button === 0) { mouse.left = true; mouse.leftPressed = true; }
+  if (e.button === 2) mouse.right = true;
+});
+addEventListener('mouseup', e => {
+  if (e.button === 0) mouse.left = false;
+  if (e.button === 2) mouse.right = false;
+});
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; });
+
+// ---------- estado ----------
+let debug = false;
+const player = {
+  x: W / 2, y: ROOM.y + ROOM.h - 90, vx: 0, vy: 0,
+  dir: 0, hasGun: false, state: 'idle', // idle | walk | aim | shot
+  frame: 0, t: 0, shotFired: false, ammo: MAG, reloadT: 0, aimAngle: Math.PI / 2,
+};
+const pickup = { x: W / 2, y: ROOM.y + 140, taken: false, t: 0 };
+const bullets = [], puffs = [], popups = [];
+
+function dirIndex(dx, dy) {
+  let a = Math.atan2(dx, dy);           // 0 = sul (baixo), +90° = leste
+  if (a < 0) a += Math.PI * 2;
+  return Math.round(a / (Math.PI * 2 / 16)) % 16;
+}
+function aimVec() {
+  const hy = player.y - 70;             // mira a partir da altura do peito
+  return { dx: mouse.x - player.x, dy: mouse.y - hy };
+}
+function reload() {
+  if (!player.hasGun || player.ammo === MAG || player.reloadT > 0) return;
+  player.reloadT = 0.9;
+}
+
+function setState(s) {
+  if (player.state === s) return;
+  player.state = s; player.frame = 0; player.t = 0; player.shotFired = false;
+}
+
+function update(dt) {
+  pickup.t += dt;
+  if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { player.ammo = MAG; popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'recarregado' }); } }
+
+  const aiming = player.hasGun && mouse.right;
+  const wantShot = player.hasGun && mouse.leftPressed;
+  mouse.leftPressed = false;
+
+  // --- disparo ---
+  if (wantShot && player.state !== 'shot') {
+    if (player.reloadT > 0) { /* recarregando */ }
+    else if (player.ammo <= 0) { popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'click! (R)' }); }
+    else {
+      const v = aimVec();
+      player.dir = dirIndex(v.dx, v.dy);
+      player.aimAngle = Math.atan2(v.dy, v.dx);
+      setState('shot');
+      // começa um quadro antes do clarão para o tiro sair na hora do clique
+      const fl = A.shot[DIRS[player.dir]].flash;
+      player.t = Math.max(0, fl - 1); player.frame = Math.floor(player.t); player.flashFrame = fl;
+    }
+  }
+
+  // --- movimento (parado enquanto mira ou atira) ---
+  let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  let iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  const locked = aiming || player.state === 'shot';
+  if (locked) { ix = iy = 0; }
+  const len = Math.hypot(ix, iy) || 1;
+  const tx = ix / len * SPEED, ty = iy / len * SPEED;
+  const k = 1 - Math.exp(-dt * 18);     // aceleração suave
+  player.vx += (tx - player.vx) * k; player.vy += (ty - player.vy) * k;
+  if (Math.abs(player.vx) < 1) player.vx = 0; if (Math.abs(player.vy) < 1) player.vy = 0;
+  player.x = Math.max(ROOM.x + 28, Math.min(ROOM.x + ROOM.w - 28, player.x + player.vx * dt));
+  player.y = Math.max(ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.vy * dt));
+
+  // --- estado / direção ---
+  if (player.state === 'shot') {
+    player.t += dt * SHOT_FPS;
+    player.frame = Math.floor(player.t);
+    if (!player.shotFired && player.frame >= player.flashFrame) { fire(); player.shotFired = true; }
+    if (player.frame >= FRAMES) setState(aiming ? 'aim' : 'idle');
+  } else if (aiming) {
+    const v = aimVec();
+    player.dir = dirIndex(v.dx, v.dy);
+    player.aimAngle = Math.atan2(v.dy, v.dx);
+    setState('aim');
+    player.t += dt * AIM_FPS; player.frame = Math.floor(player.t) % FRAMES;
+  } else if (ix || iy) {
+    player.dir = dirIndex(ix, iy);
+    setState('walk');
+    player.t += dt * WALK_FPS * Math.min(1, Math.hypot(player.vx, player.vy) / SPEED + 0.25);
+    player.frame = Math.floor(player.t) % FRAMES;
+  } else {
+    setState('idle');
+  }
+
+  // --- pegar arma ---
+  if (!pickup.taken && Math.hypot(player.x - pickup.x, player.y - pickup.y) < 48) {
+    pickup.taken = true; player.hasGun = true; player.ammo = MAG;
+    popups.push({ x: pickup.x, y: pickup.y - 60, t: 0, text: 'REVÓLVER!', big: true });
+    for (let i = 0; i < 14; i++) puffs.push({ x: pickup.x, y: pickup.y - 10, vx: Math.cos(i / 14 * 6.28) * 120, vy: Math.sin(i / 14 * 6.28) * 120, t: 0, life: 0.45, star: true });
+  }
+
+  // --- balas ---
+  for (const b of bullets) {
+    b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt;
+    b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 6) b.trail.shift();
+    if (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30) {
+      b.dead = true;
+      for (let i = 0; i < 6; i++) puffs.push({ x: Math.max(40, Math.min(W - 40, b.x)), y: Math.max(70, Math.min(H - 30, b.y)), vx: (Math.random() - .5) * 160, vy: (Math.random() - .5) * 160, t: 0, life: 0.35 });
+    }
+  }
+  remove(bullets);
+  for (const p of puffs) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; if (p.t > p.life) p.dead = true; }
+  remove(puffs);
+  for (const p of popups) { p.t += dt; if (p.t > 1.1) p.dead = true; }
+  remove(popups);
+}
+function remove(arr) { for (let i = arr.length - 1; i >= 0; i--) if (arr[i].dead) arr.splice(i, 1); }
+
+function fire() {
+  player.ammo--;
+  const a = player.aimAngle;
+  const mx = player.x + Math.cos(a) * 62, my = player.y - 70 + Math.sin(a) * 62;
+  bullets.push({ x: mx, y: my, vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED, t: 0, trail: [] });
+  for (let i = 0; i < 5; i++) puffs.push({ x: mx, y: my, vx: Math.cos(a + (Math.random() - .5)) * 140, vy: Math.sin(a + (Math.random() - .5)) * 140, t: 0, life: 0.25 });
+  shake = 4;
+}
+
+// ---------- desenho ----------
+let shake = 0;
+const floorCanvas = document.createElement('canvas');
+function buildRoom() {
+  floorCanvas.width = W; floorCanvas.height = H;
+  const f = floorCanvas.getContext('2d');
+  f.fillStyle = '#1a120c'; f.fillRect(0, 0, W, H);
+  // parede do fundo (lambri)
+  f.fillStyle = '#3a2a1f'; f.fillRect(ROOM.x - 30, 40, ROOM.w + 60, ROOM.y - 40);
+  f.fillStyle = '#2b1e16';
+  for (let x = ROOM.x - 30; x < ROOM.x + ROOM.w + 30; x += 64) f.fillRect(x, 60, 6, ROOM.y - 70);
+  f.fillStyle = '#5a4330'; f.fillRect(ROOM.x - 30, ROOM.y - 22, ROOM.w + 60, 10);
+  // chão de tábuas
+  for (let y = ROOM.y; y < ROOM.y + ROOM.h; y += 32) {
+    const off = ((y - ROOM.y) / 32) % 2 ? 0 : 90;
+    for (let x = ROOM.x - off; x < ROOM.x + ROOM.w; x += 180) {
+      const shade = 0.85 + ((x * 13 + y * 7) % 17) / 100;
+      f.fillStyle = `rgb(${Math.round(122 * shade)},${Math.round(96 * shade)},${Math.round(70 * shade)})`;
+      const x0 = Math.max(ROOM.x, x), x1 = Math.min(ROOM.x + ROOM.w, x + 180);
+      f.fillRect(x0, y, x1 - x0, 32);
+      f.fillStyle = '#3d2c20'; f.fillRect(x0, y + 30, x1 - x0, 3); f.fillRect(x1 - 3, y, 3, 32);
+    }
+  }
+  // bordas grossas pretas (estilo cartoon)
+  f.lineWidth = 8; f.strokeStyle = '#0d0907';
+  f.strokeRect(ROOM.x - 4, ROOM.y - 4, ROOM.w + 8, ROOM.h + 8);
+  f.strokeRect(ROOM.x - 34, 36, ROOM.w + 68, ROOM.y - 32);
+  // vinheta
+  const vg = f.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 760);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,2,0.75)');
+  f.fillStyle = vg; f.fillRect(0, 0, W, H);
+}
+
+function currentAnim() {
+  const st = player.state;
+  if (!player.hasGun) return st === 'walk' ? A.walk : A.idle;
+  if (st === 'walk') return A.gunWalk;
+  if (st === 'aim') return A.aimLoop;
+  if (st === 'shot') return A.shot;
+  return A.gunIdle;
+}
+
+function drawPlayer() {
+  const set = currentAnim(); const d = set[DIRS[player.dir]];
+  const im = d.frames[Math.min(player.frame, d.frames.length - 1) % d.frames.length];
+  // sombra
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath(); g.ellipse(player.x, player.y, 30, 9, 0, 0, Math.PI * 2); g.fill();
+  g.drawImage(im, Math.round(player.x - d.ax), Math.round(player.y - d.ay));
+  if (debug) { g.strokeStyle = '#0f0'; g.strokeRect(Math.round(player.x - d.ax), Math.round(player.y - d.ay), im.width, im.height); g.fillStyle = '#f00'; g.fillRect(player.x - 2, player.y - 2, 4, 4); }
+}
+
+function drawPickup() {
+  if (pickup.taken || !A.icon) return;
+  const bob = Math.sin(pickup.t * 3) * 6;
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath(); g.ellipse(pickup.x, pickup.y + 4, 24 - bob, 7, 0, 0, Math.PI * 2); g.fill();
+  const glow = g.createRadialGradient(pickup.x, pickup.y - 26 + bob, 4, pickup.x, pickup.y - 26 + bob, 60);
+  glow.addColorStop(0, 'rgba(255,220,140,0.35)'); glow.addColorStop(1, 'rgba(255,220,140,0)');
+  g.fillStyle = glow; g.fillRect(pickup.x - 60, pickup.y - 90 + bob, 120, 120);
+  const s = 2; // ícone 48px desenhado em 2x
+  g.drawImage(A.icon, Math.round(pickup.x - A.icon.width * s / 2), Math.round(pickup.y - 26 + bob - A.icon.height * s / 2), A.icon.width * s, A.icon.height * s);
+}
+
+function drawBullets() {
+  for (const b of bullets) {
+    for (let i = 0; i < b.trail.length; i++) {
+      const p = b.trail[i]; g.fillStyle = `rgba(240,225,190,${i / b.trail.length * 0.5})`;
+      g.beginPath(); g.arc(p.x, p.y, 3 + i * 0.6, 0, 7); g.fill();
+    }
+    g.fillStyle = '#f3e7c8'; g.strokeStyle = '#0d0907'; g.lineWidth = 3;
+    g.beginPath(); g.arc(b.x, b.y, 7, 0, 7); g.fill(); g.stroke();
+  }
+  for (const p of puffs) {
+    const k = 1 - p.t / p.life;
+    g.fillStyle = p.star ? `rgba(255,225,150,${k})` : `rgba(235,220,190,${k})`;
+    g.strokeStyle = `rgba(13,9,7,${k})`; g.lineWidth = 2;
+    g.beginPath(); g.arc(p.x, p.y, (p.star ? 5 : 8) * (0.5 + k), 0, 7); g.fill(); g.stroke();
+  }
+}
+
+function drawHud() {
+  g.font = 'bold 20px Georgia'; g.textAlign = 'center';
+  for (const p of popups) {
+    const k = p.t / 1.1;
+    g.globalAlpha = 1 - k; g.font = (p.big ? 'bold 30px' : 'bold 18px') + ' Georgia';
+    g.lineWidth = 5; g.strokeStyle = '#0d0907'; g.fillStyle = '#f3e7c8';
+    g.strokeText(p.text, p.x, p.y - k * 30); g.fillText(p.text, p.x, p.y - k * 30);
+  }
+  g.globalAlpha = 1; g.textAlign = 'left';
+  if (player.hasGun) {
+    // tambor do revólver: 6 câmaras
+    const cx = W - 90, cy = H - 70;
+    g.fillStyle = '#2b2420'; g.strokeStyle = '#0d0907'; g.lineWidth = 4;
+    g.beginPath(); g.arc(cx, cy, 34, 0, 7); g.fill(); g.stroke();
+    for (let i = 0; i < MAG; i++) {
+      const a = -Math.PI / 2 + i * Math.PI * 2 / MAG;
+      g.fillStyle = i < player.ammo ? '#d9b46a' : '#120d0a';
+      g.beginPath(); g.arc(cx + Math.cos(a) * 20, cy + Math.sin(a) * 20, 8, 0, 7); g.fill(); g.lineWidth = 2; g.stroke();
+    }
+    if (player.reloadT > 0) { g.fillStyle = '#f3e7c8'; g.font = '16px Georgia'; g.fillText('recarregando…', W - 210, H - 120); }
+  }
+  // mira
+  const aiming = player.hasGun && mouse.right;
+  g.strokeStyle = aiming ? '#e8443a' : '#f3e7c8'; g.lineWidth = 3;
+  const r = aiming ? 10 : 14;
+  g.beginPath(); g.arc(mouse.x, mouse.y, r, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(mouse.x - r - 6, mouse.y); g.lineTo(mouse.x - r + 3, mouse.y); g.moveTo(mouse.x + r - 3, mouse.y); g.lineTo(mouse.x + r + 6, mouse.y);
+  g.moveTo(mouse.x, mouse.y - r - 6); g.lineTo(mouse.x, mouse.y - r + 3); g.moveTo(mouse.x, mouse.y + r - 3); g.lineTo(mouse.x, mouse.y + r + 6); g.stroke();
+  if (debug) {
+    g.fillStyle = '#0f0'; g.font = '14px monospace';
+    g.fillText(`state=${player.state} dir=${DIRS[player.dir]} frame=${player.frame} gun=${player.hasGun} ammo=${player.ammo}`, 10, 20);
+  }
+}
+
+function draw() {
+  g.save();
+  if (shake > 0) { g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= 0.8; if (shake < 0.3) shake = 0; }
+  g.drawImage(floorCanvas, 0, 0);
+  // ordena por y: ícone e jogador
+  const items = [{ y: pickup.y, f: drawPickup }, { y: player.y, f: drawPlayer }].sort((a, b) => a.y - b.y);
+  for (const it of items) it.f();
+  drawBullets();
+  // luz da vela do jogador
+  const lx = player.x, ly = player.y - 120;
+  const lg = g.createRadialGradient(lx, ly, 30, lx, ly, 520);
+  lg.addColorStop(0, 'rgba(255,200,120,0.10)'); lg.addColorStop(0.5, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(5,2,0,0.45)');
+  g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  g.restore();
+  drawHud();
+}
+
+let last = 0;
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+
+loadAll().then(() => {
+  if (!window.SPRITE_DATA) { document.getElementById("load").textContent = "faltando sprites-data.js (rode gerar-dados.ps1)"; return; }
+  const missing = ['idle', 'walk', 'gunIdle', 'gunWalk'].filter(k => !A[k]);
+  if (missing.length) { document.getElementById('load').textContent = 'faltando sprites: ' + missing.join(', '); return; }
+  buildRoom();
+  document.getElementById('load').remove();
+  requestAnimationFrame(loop);
+});

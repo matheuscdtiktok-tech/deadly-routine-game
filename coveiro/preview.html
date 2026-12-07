@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Coveiro-Vela — preview 16 direções</title>
+<style>
+  body { margin:0; background:#c8bea9; font-family: Georgia, serif; color:#2a1d14; display:flex; flex-direction:column; align-items:center; }
+  h1 { margin:16px 0 4px; letter-spacing:2px; }
+  p { margin:4px 0 12px; }
+  #stage { width:720px; height:480px; background:#8f8571; border:6px solid #2a1d14; border-radius:8px; position:relative; cursor:crosshair; overflow:hidden; }
+  canvas { image-rendering: pixelated; position:absolute; }
+  .ctl { margin:12px; display:flex; gap:18px; align-items:center; }
+  #grid { display:grid; grid-template-columns:repeat(8, 120px); gap:4px; margin:12px 0 40px; }
+  #grid div { text-align:center; font-size:11px; }
+  #grid canvas { position:static; width:120px; height:120px; background:#b5ab96; }
+</style>
+</head>
+<body>
+<h1>COVEIRO-VELA</h1>
+<p>WASD/setas para andar · o mouse escolhe a direção (16) · sem mouse, anda na direção do movimento</p>
+<div id="stage"><canvas id="c" width="720" height="480" style="width:720px;height:480px"></canvas></div>
+<div class="ctl">
+  <label>Velocidade da animação: <input id="fps" type="range" min="4" max="30" value="16"> <span id="fpsv">16</span> fps</label>
+  <label>Escala: <input id="sc" type="range" min="1" max="3" step="0.5" value="1.5"> <span id="scv">1.5</span>x</label>
+  <label><input id="mouse" type="checkbox" checked> mirar com o mouse</label>
+  <label><input id="gun" type="checkbox" checked> com revólver</label>
+</div>
+<div id="grid"></div>
+<script>
+// 16 directions, clockwise from south (towards camera). Angle 0 = south.
+const DIRS = ['south','south-south-east','south-east','east-south-east','east','east-north-east','north-east','north-north-east',
+              'north','north-north-west','north-west','west-north-west','west','west-south-west','south-west','south-south-west'];
+const FRAMES = 16;
+const sets = { andar: {}, revolver: {} };
+for (const [k, base] of [['andar','andar'],['revolver','revolver/andar']]) for (const d of DIRS) { sets[k][d] = []; for (let i=0;i<FRAMES;i++){ const im = new Image(); im.src = base + '/' + d + '/' + i + '.png'; sets[k][d].push(im); } }
+const imgsNow = () => sets[document.getElementById('gun').checked ? 'revolver' : 'andar'];
+
+// screen vector -> direction index. Screen: +x right, +y down. South = +y.
+function dirIndex(dx, dy) {
+  // PixelLab order: south, south-east (down-right), east... so measure from +y towards +x.
+  let a = Math.atan2(dx, dy); // 0 = down, +pi/2 = right
+  if (a < 0) a += Math.PI*2;
+  return Math.round(a / (Math.PI*2/16)) % 16;
+}
+
+const c = document.getElementById('c'), g = c.getContext('2d');
+g.imageSmoothingEnabled = false;
+let px = 360, py = 260, dir = 0, frame = 0, acc = 0, mx = null, my = null;
+const keys = {};
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+c.addEventListener('mousemove', e => { const r = c.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; });
+c.addEventListener('mouseleave', () => { mx = my = null; });
+const fpsEl = document.getElementById('fps'), scEl = document.getElementById('sc');
+fpsEl.oninput = () => document.getElementById('fpsv').textContent = fpsEl.value;
+scEl.oninput = () => document.getElementById('scv').textContent = scEl.value;
+
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  let vx = (keys['d']||keys['arrowright']?1:0) - (keys['a']||keys['arrowleft']?1:0);
+  let vy = (keys['s']||keys['arrowdown']?1:0) - (keys['w']||keys['arrowup']?1:0);
+  const moving = vx || vy;
+  if (moving) { const l = Math.hypot(vx,vy); px += vx/l*140*dt; py += vy/l*140*dt; }
+  px = Math.max(40, Math.min(680, px)); py = Math.max(60, Math.min(460, py));
+  if (document.getElementById('mouse').checked && mx !== null) dir = dirIndex(mx - px, my - py);
+  else if (moving) dir = dirIndex(vx, vy);
+  // Walk cycle always plays (in place when standing) so it can be reviewed.
+  acc += dt * +fpsEl.value;
+  while (acc >= 1) { acc -= 1; frame = (frame + 1) % FRAMES; }
+
+  g.clearRect(0,0,720,480);
+  // floor tiles
+  g.fillStyle = '#857b67';
+  for (let x=0;x<720;x+=48) for (let y=0;y<480;y+=48) if (((x+y)/48)%2===0) g.fillRect(x,y,48,48);
+  const s = +scEl.value, im = imgsNow()[DIRS[dir]][frame];
+  if (im.complete && im.naturalWidth) {
+    const w = im.naturalWidth*s, h = im.naturalHeight*s;
+    g.drawImage(im, Math.round(px - w/2), Math.round(py - h*0.62), Math.round(w), Math.round(h));
+  }
+  if (mx !== null) { g.strokeStyle='#2a1d14'; g.beginPath(); g.arc(mx,my,8,0,7); g.stroke(); }
+  g.fillStyle='#2a1d14'; g.font='14px Georgia'; g.fillText(DIRS[dir] + '  ·  quadro ' + (frame+1) + '/16', 10, 20);
+
+  for (let i=0;i<16;i++){ const gc = gridCtx[i], gi = imgsNow()[DIRS[i]][frame]; gc.clearRect(0,0,176,176); if (gi.complete && gi.naturalWidth) gc.drawImage(gi, (176-gi.naturalWidth)/2, (176-gi.naturalHeight)/2); }
+  requestAnimationFrame(loop);
+}
+const grid = document.getElementById('grid'), gridCtx = [];
+for (const d of DIRS) { const div = document.createElement('div'); const cv = document.createElement('canvas'); cv.width = cv.height = 176; div.appendChild(cv); div.appendChild(document.createTextNode(d)); grid.appendChild(div); const cx = cv.getContext('2d'); cx.imageSmoothingEnabled=false; gridCtx.push(cx); }
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

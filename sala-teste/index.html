@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>DEADLY ROUTINE — sala de teste</title>
+<style>
+  html, body { margin:0; height:100%; background:#1a120c; overflow:hidden; }
+  canvas { display:block; margin:0 auto; image-rendering: pixelated; cursor: none; }
+  #hud { position:fixed; left:12px; bottom:10px; color:#e8dcc0; font: 14px Georgia, serif; text-shadow: 1px 1px 0 #000; pointer-events:none; }
+  #load { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:#e8dcc0; font: 22px Georgia, serif; background:#1a120c; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">WASD andar · pegue o revólver · botão DIREITO mira · botão ESQUERDO atira · R recarrega · F3 debug</div>
+<div id="load">carregando…</div>
+<script src="sprites-data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
