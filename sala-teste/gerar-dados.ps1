@@ -1,6 +1,34 @@
 # Gera sprites-data.js: ponto dos pés de cada animação/direção e o quadro do clarão do tiro.
 # Rode de novo sempre que trocar sprites:  powershell -ExecutionPolicy Bypass -File gerar-dados.ps1
 Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices;
+public static class Px {
+  public static byte[] Load(string p) {
+    using (var b = new Bitmap(p)) { var d = b.LockBits(new Rectangle(0,0,b.Width,b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+      var a = new byte[d.Stride*b.Height]; Marshal.Copy(d.Scan0, a, 0, a.Length); b.UnlockBits(d); return a; } }
+  public static double Diff(byte[] a, byte[] b) {
+    if (a.Length != b.Length) return 255; long s = 0; int n = 0;
+    for (int i = 0; i < a.Length; i += 4) { if (a[i+3] < 30 && b[i+3] < 30) continue; n++;
+      s += Math.Abs(a[i]-b[i]) + Math.Abs(a[i+1]-b[i+1]) + Math.Abs(a[i+2]-b[i+2]) + Math.Abs(a[i+3]-b[i+3]); }
+    return n == 0 ? 0 : s / (double)n / 4; }
+  // fração de pixels "quentes" (laranja/amarelo): detecta quadros tingidos pelo clarão
+  public static double Warm(byte[] a) { int n = 0, w = 0;
+    for (int i = 0; i < a.Length; i += 4) { if (a[i+3] < 40) continue; n++; int B=a[i],G=a[i+1],R=a[i+2]; if (R > 150 && R - B > 90 && G > 70) w++; }
+    return n == 0 ? 0 : w / (double)n; }
+  // melhor trecho para repetir sem "pulo": devolve {inicio, tamanho}
+  public static int[] BestLoop(string[] paths) {
+    int N = paths.Length; var f = new byte[N][]; for (int i = 0; i < N; i++) f[i] = Load(paths[i]);
+    double avg = 0; for (int i = 0; i < N-1; i++) avg += Diff(f[i], f[i+1]); avg /= N-1;
+    double seam = Diff(f[N-1], f[0]);
+    if (seam >= 0.35*avg && seam <= 1.15*avg) return new int[] { 0, N };
+    int bs = 0, bl = N; double bc = double.MaxValue;
+    for (int s0 = 0; s0 < N; s0++) for (int t = s0 + 12; t < N; t++) { double c = Diff(f[t], f[s0]) / avg; if (c < 0.35) c = 0.6; // igual demais = quadro repetido
+      double cost = Math.Abs(c - 0.85) - (t - s0) * 0.01; if (cost < bc) { bc = cost; bs = s0; bl = t - s0; } }
+    double natural = Math.Abs(seam/avg - 0.85) - N * 0.01;
+    return natural <= bc ? new int[] { 0, N } : new int[] { bs, bl }; }
+}
+"@
 $base = Join-Path $PSScriptRoot '..\coveiro'
 $dirs = 'south','south-south-east','south-east','east-south-east','east','east-north-east','north-east','north-north-east',
         'north','north-north-west','north-west','west-north-west','west','west-south-west','south-west','south-south-west'
@@ -55,7 +83,8 @@ $fixo = @{ 'south' = @(95, 95); 'south-south-west' = @(40, 75); 'south-south-eas
 
 $sets = [ordered]@{ idle = 'rotacoes/{d}.png'; walk = 'andar/{d}/0.png'; gunIdle = 'revolver/rotacoes/{d}.png'; gunWalk = 'revolver/andar/{d}/0.png';
                     aimIdle = 'mira/rotacoes/{d}.png'; aimLoop = 'mira/parado/{d}/0.png'; shot = 'mira/tiro/{d}/0.png';
-                    reload = 'revolver/recarregar/{d}/0.png'; roll = 'rolar/{d}/0.png'; gunRoll = 'revolver/rolar/{d}/0.png' }
+                    reload = 'revolver/recarregar/{d}/0.png'; roll = 'rolar/{d}/0.png'; gunRoll = 'revolver/rolar/{d}/0.png';
+                    runAim = 'mira/correr/{d}/0.png'; idleLoop = 'parado/{d}/0.png'; gunIdleLoop = 'revolver/parado/{d}/0.png' }
 $out = [ordered]@{}
 foreach ($k in $sets.Keys) {
   $o = [ordered]@{}
@@ -76,6 +105,19 @@ foreach ($d in $dirs) {
   if ($m.n -gt 3) { $out.shot[$d].fx = $m.x; $out.shot[$d].fy = $m.y }
   if ($fixo.Contains($d)) { $out.shot[$d].fx = $fixo[$d][0]; $out.shot[$d].fy = $fixo[$d][1] }
 }
+# --- loops sem "pulo": trecho de quadros que emenda o fim no começo ---
+$loopSets = [ordered]@{ walk = 'andar'; gunWalk = 'revolver/andar'; runAim = 'mira/correr' }
+foreach ($k in $loopSets.Keys) { if (-not $out.Contains($k)) { continue }
+  foreach ($d in @($out[$k].Keys)) {
+    $paths = 0..15 | ForEach-Object { Join-Path $base "$($loopSets[$k])/$d/$_.png" }
+    if (@($paths | Where-Object { -not (Test-Path $_) }).Count) { continue }
+    $out[$k][$d].loop = [Px]::BestLoop([string[]]$paths)
+  } }
+# --- quadros do tiro tingidos de laranja pelo clarão (o jogo pula esses e usa a luz desenhada) ---
+foreach ($d in $dirs) { if (-not $out.shot.Contains($d)) { continue }
+  $base0 = [Px]::Warm([Px]::Load((Join-Path $base "mira/parado/$d/0.png")))
+  $t = @(); for ($i = 0; $i -lt 16; $i++) { if ([Px]::Warm([Px]::Load((Join-Path $base "mira/tiro/$d/$i.png"))) -gt $base0 + 0.2) { $t += $i } }
+  $out.shot[$d].tint = $t }
 $json = $out | ConvertTo-Json -Depth 5 -Compress
 Set-Content -Path (Join-Path $PSScriptRoot 'sprites-data.js') -Value ("window.SPRITE_DATA = $json;") -Encoding utf8
 Write-Output 'sprites-data.js gerado'

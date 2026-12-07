@@ -10,8 +10,8 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 
 - **WASD / setas:** andar
 - Encoste no **revólver** para pegá-lo
-- **Botão direito (segurar):** mirar
-- **Botão esquerdo:** atirar
+- **Botão direito (segurar):** mirar (dá para andar mirando)
+- **Botão esquerdo:** atirar (parado ou correndo; correndo, o corpo fica virado para a mira)
 - **R:** recarregar (atirar sem bala também recarrega)
 - **Shift:** rolar (cambalhota na direção das setas; sem setas, para onde ele está virado)
 - **F3:** debug

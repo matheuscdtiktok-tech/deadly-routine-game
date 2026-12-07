@@ -9,6 +9,9 @@ const SPEED = 230;                    // px/s
 const WALK_FPS = 22;                  // 16 quadros por passada
 const AIM_FPS = 14;
 const SHOT_FPS = 40;
+const IDLE_FPS = 9;                    // respiração lenta (vai e volta, sem emenda)
+const FIRE_CD = 0.2;                    // intervalo mínimo entre tiros
+const AIM_HOLD = 0.6;                   // depois de atirar, continua virado para a mira
 const ROLL_TIME = 0.56;                // 16 quadros da cambalhota
 const ROLL_DIST = 240;                 // px percorridos na rolada
 const ROLL_COOLDOWN = 0.12;
@@ -50,7 +53,8 @@ async function loadSet(key, pathFor, count) {
     if (!info) return;
     const frames = await Promise.all(Array.from({ length: count }, (_, i) => loadImg(pathFor(d, i))));
     if (frames.some(f => !f)) return;
-    out[d] = { frames, ax: info.ax, ay: info.ay, flash: info.flash || 0, fx: info.fx, fy: info.fy };
+    out[d] = { frames, ax: info.ax, ay: info.ay, flash: info.flash || 0, fx: info.fx, fy: info.fy,
+      loop: info.loop || [0, count], tint: info.tint || [] };
   }));
   return Object.keys(out).length === 16 ? out : null;
 }
@@ -59,7 +63,7 @@ const anim = p => (d, i) => BASE + p + "/" + d + "/" + i + ".png";
 
 const A = {};
 async function loadAll() {
-  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.reload, A.roll, A.gunRoll, A.icon] = await Promise.all([
+  [A.idle, A.walk, A.gunIdle, A.gunWalk, A.aimIdle, A.aimLoop, A.shot, A.reload, A.roll, A.gunRoll, A.runAim, A.idleLoop, A.gunIdleLoop, A.icon] = await Promise.all([
     loadSet("idle", still("rotacoes"), 1),
     loadSet("walk", anim("andar"), FRAMES),
     loadSet("gunIdle", still("revolver/rotacoes"), 1),
@@ -70,6 +74,9 @@ async function loadAll() {
     loadSet("reload", anim("revolver/recarregar"), FRAMES),
     loadSet("roll", anim("rolar"), FRAMES),
     loadSet("gunRoll", anim("revolver/rolar"), FRAMES),
+    loadSet("runAim", anim("mira/correr"), FRAMES),
+    loadSet("idleLoop", anim("parado"), FRAMES),
+    loadSet("gunIdleLoop", anim("revolver/parado"), FRAMES),
     loadImg("../itens/revolver.png"),
   ]);
   // Sem os arquivos de mira, cai para a pose com revólver.
@@ -79,6 +86,9 @@ async function loadAll() {
   A.reload = A.reload || A.gunIdle;
   A.roll = A.roll || A.walk;
   A.gunRoll = A.gunRoll || A.roll;
+  A.runAim = A.runAim || A.gunWalk;
+  A.idleLoop = A.idleLoop || A.idle;
+  A.gunIdleLoop = A.gunIdleLoop || A.gunIdle;
 }
 
 // ---------- entrada ----------
@@ -115,6 +125,7 @@ const player = {
   dir: 0, hasGun: false, state: 'idle', // idle | walk | aim | shot | reload | roll
   frame: 0, t: 0, shotFired: false, ammo: MAG, reloadT: 0, aimAngle: Math.PI / 2,
   rollBuffer: 0, rollCd: 0, invuln: false,
+  aimDir: 0, aimHold: 0, fireCd: 0, recoil: 0, walkT: 0,
 };
 const pickup = { x: W / 2, y: ROOM.y + 140, taken: false, t: 0 };
 const bullets = [], puffs = [], popups = [], flashes = [], casings = [];
@@ -123,6 +134,13 @@ function dirIndex(dx, dy) {
   let a = Math.atan2(dx, dy);           // 0 = sul (baixo), +90° = leste
   if (a < 0) a += Math.PI * 2;
   return Math.round(a / (Math.PI * 2 / 16)) % 16;
+}
+// 16 setores; só troca de setor quando passa um pouco da borda (evita tremer entre dois sprites)
+function stickyDir(prev, dx, dy) {
+  let a = Math.atan2(dx, dy); if (a < 0) a += Math.PI * 2;
+  let d = a - prev * Math.PI / 8; d = Math.atan2(Math.sin(d), Math.cos(d));
+  if (Math.abs(d) < Math.PI / 16 + 0.06) return prev;
+  return Math.round(a / (Math.PI / 8)) % 16;
 }
 function aimVec() {
   const hy = player.y - 70;             // mira a partir da altura do peito
@@ -154,63 +172,83 @@ function update(dt) {
   if (player.state === 'roll') { updateRoll(dt); mouse.leftPressed = false; return updateWorld(dt); }
 
   const reloading = player.reloadT > 0;
-  const aiming = player.hasGun && mouse.right && !reloading;
-  const wantShot = player.hasGun && mouse.leftPressed;
+  const armed = player.hasGun;
+  const aiming = armed && mouse.right && !reloading;
+  const wantShot = armed && mouse.leftPressed;
   mouse.leftPressed = false;
+  player.fireCd = Math.max(0, player.fireCd - dt);
+  player.aimHold = Math.max(0, player.aimHold - dt);
+  player.recoil *= Math.exp(-dt * 16);
 
-  // --- disparo ---
-  if (wantShot && player.state !== 'shot') {
-    if (player.reloadT > 0) { /* recarregando */ }
-    else if (player.ammo <= 0) { popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'click!' }); reload(); }
-    else {
-      const v = aimVec();
-      player.dir = dirIndex(v.dx, v.dy);
-      player.aimAngle = Math.atan2(v.dy, v.dx);
-      setState('shot');
-      // começa um quadro antes do clarão para o tiro sair na hora do clique
-      const fl = A.shot[DIRS[player.dir]].flash;
-      player.t = Math.max(0, fl - 1); player.frame = Math.floor(player.t); player.flashFrame = fl;
-    }
+  // --- direção da mira (com folga na borda para o sprite não piscar entre duas direções) ---
+  if (armed) {
+    const v = aimVec();
+    player.aimAngle = Math.atan2(v.dy, v.dx);
+    player.aimDir = stickyDir(player.aimDir, v.dx, v.dy);
   }
 
-  // --- movimento (parado enquanto mira ou atira) ---
-  let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  let iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  const locked = aiming || player.state === 'shot';
-  if (locked) { ix = iy = 0; }
+  // --- movimento: livre até mirando/atirando (corre atirando) ---
+  const ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  const moving = !!(ix || iy);
+  const combat = armed && !reloading && (aiming || player.aimHold > 0 || player.state === 'shot');
+  const spd = combat ? SPEED * 0.88 : SPEED;
   const len = Math.hypot(ix, iy) || 1;
-  const tx = ix / len * SPEED, ty = iy / len * SPEED;
   const k = 1 - Math.exp(-dt * 18);     // aceleração suave
-  player.vx += (tx - player.vx) * k; player.vy += (ty - player.vy) * k;
+  player.vx += (ix / len * spd - player.vx) * k; player.vy += (iy / len * spd - player.vy) * k;
   if (Math.abs(player.vx) < 1) player.vx = 0; if (Math.abs(player.vy) < 1) player.vy = 0;
   player.x = Math.max(ROOM.x + 28, Math.min(ROOM.x + ROOM.w - 28, player.x + player.vx * dt));
   player.y = Math.max(ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.vy * dt));
 
-  // --- estado / direção ---
+  // --- disparo ---
+  if (wantShot) {
+    if (reloading) { /* recarregando */ }
+    else if (player.ammo <= 0) { popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'click!' }); reload(); }
+    else if (player.fireCd <= 0) {
+      player.dir = player.aimDir; player.aimHold = AIM_HOLD; player.fireCd = FIRE_CD;
+      if (moving) { fire(); }             // correndo: pernas seguem, o tiro sai na hora
+      else {
+        setState('shot');
+        // começa um quadro antes do clarão para o tiro sair na hora do clique
+        const fl = A.shot[DIRS[player.dir]].flash;
+        player.t = Math.max(0, fl - 1); player.flashFrame = fl;
+      }
+    }
+  }
+  // começou a andar no meio do tiro parado: solta o tiro e passa a correr mirando
+  if (player.state === 'shot' && moving) {
+    if (!player.shotFired) { fire(); player.shotFired = true; }
+    player.state = 'runAim';
+  }
+
+  // --- estado / quadro ---
+  const fighting = armed && !reloading && (aiming || player.aimHold > 0 || player.state === 'shot');
+  const wasMoving = player.state === 'walk' || player.state === 'runAim';
+  if (moving && !wasMoving) player.walkT = 0;   // começa a passada do início
   if (player.state === 'shot') {
     player.t += dt * SHOT_FPS;
     player.frame = Math.floor(player.t);
     if (!player.shotFired && player.frame >= player.flashFrame) { fire(); player.shotFired = true; }
-    if (player.frame >= FRAMES) setState(aiming ? 'aim' : 'idle');
-  } else if (aiming) {
-    const v = aimVec();
-    player.dir = dirIndex(v.dx, v.dy);
-    player.aimAngle = Math.atan2(v.dy, v.dx);
-    setState('aim');
-    player.t += dt * AIM_FPS; player.frame = Math.floor(player.t) % FRAMES;
-  } else if (reloading && !ix && !iy) {
+    if (player.frame >= FRAMES) setState(aiming || player.aimHold > 0 ? 'aim' : 'idle');
+  } else if (fighting && moving) {
+    // corre mirando: corpo para a mira, pernas andam (de ré se andar para trás da mira)
+    player.dir = player.aimDir; player.state = 'runAim';
+    const back = (ix * Math.cos(player.aimAngle) + iy * Math.sin(player.aimAngle)) / len < -0.3;
+    player.walkT += dt * WALK_FPS * Math.min(1, Math.hypot(player.vx, player.vy) / spd + 0.25) * (back ? -1 : 1);
+  } else if (fighting) {
+    player.dir = player.aimDir; setState('aim');
+    player.t += dt * AIM_FPS;
+  } else if (reloading && !moving) {
     // recarga parada: quadro acompanha o tempo, termina junto com o recarregamento
     if (player.state !== 'reload') { player.state = 'reload'; player.t = 0; }
     player.frame = Math.min(FRAMES - 1, Math.floor((1 - player.reloadT / RELOAD_TIME) * FRAMES));
-  } else if (ix || iy) {
-    player.dir = dirIndex(ix, iy);
-    setState('walk');
-    player.t += dt * WALK_FPS * Math.min(1, Math.hypot(player.vx, player.vy) / SPEED + 0.25);
-    player.frame = Math.floor(player.t) % FRAMES;
+  } else if (moving) {
+    player.dir = dirIndex(ix, iy); player.state = 'walk';
+    player.walkT += dt * WALK_FPS * Math.min(1, Math.hypot(player.vx, player.vy) / SPEED + 0.25);
   } else {
     setState('idle');
+    player.t += dt * IDLE_FPS;
   }
-
   updateWorld(dt);
 }
 
@@ -289,7 +327,7 @@ function muzzle() {
 }
 
 function fire() {
-  player.ammo--;
+  player.ammo--; player.recoil = 1;
   const m = muzzle();
   // a bala sai do cano em direção ao cursor
   let a = player.aimAngle;
@@ -345,25 +383,50 @@ function buildRoom() {
 
 function currentAnim() {
   const st = player.state;
-  if (!player.hasGun) return st === 'roll' ? A.roll : st === 'walk' ? A.walk : A.idle;
+  if (!player.hasGun) return st === 'roll' ? A.roll : st === 'walk' ? A.walk : A.idleLoop;
   if (st === 'walk') return A.gunWalk;
+  if (st === 'runAim') return A.runAim;
   if (st === 'aim') return A.aimLoop;
   if (st === 'shot') return A.shot;
   if (st === 'reload') return A.reload;
   if (st === 'roll') return A.gunRoll;
-  return A.gunIdle;
+  return A.gunIdleLoop;
+}
+
+// vai e volta 0..n-1..0: movimentos sutis (respirar, mirar) sem "emenda" de loop
+function pingPong(t, n) {
+  if (n < 2) return 0;
+  const p = Math.floor(t) % (2 * n - 2);
+  return p < n ? p : 2 * n - 2 - p;
+}
+function frameIndex(d) {
+  const n = d.frames.length, st = player.state;
+  if (n === 1) return 0;
+  if (st === 'walk' || st === 'runAim') {
+    // só o trecho que emenda certinho (calculado em gerar-dados.ps1)
+    const [s0, L] = d.loop; const i = Math.floor(player.walkT);
+    return s0 + ((i % L) + L) % L;
+  }
+  if (st === 'idle' || st === 'aim') return pingPong(player.t, n);
+  let i = Math.max(0, Math.min(n - 1, player.frame));
+  if (st === 'shot' && d.tint.includes(i)) {
+    // quadro pintado de laranja pelo clarão: usa o vizinho limpo (a luz é desenhada pelo jogo)
+    for (let k = 1; k < n; k++) { if (i - k >= 0 && !d.tint.includes(i - k)) { i -= k; break; } if (i + k < n && !d.tint.includes(i + k)) { i += k; break; } }
+  }
+  return i;
 }
 
 function drawPlayer() {
   const set = currentAnim(); const d = set[DIRS[player.dir]];
-  const im = d.frames[Math.min(player.frame, d.frames.length - 1) % d.frames.length];
+  const im = d.frames[frameIndex(d)];
   // sombra
   g.fillStyle = 'rgba(0,0,0,0.35)';
   g.beginPath(); g.ellipse(player.x, player.y, 30, 9, 0, 0, Math.PI * 2); g.fill();
-  g.drawImage(im, Math.round(player.x - d.ax), Math.round(player.y - d.ay));
+  // coice do revólver: empurra o corpo um pouco para trás da mira
+  const rx = -Math.cos(player.aimAngle) * player.recoil * 6, ry = -Math.sin(player.aimAngle) * player.recoil * 4;
+  g.drawImage(im, Math.round(player.x - d.ax + rx), Math.round(player.y - d.ay + ry));
   if (debug) { g.strokeStyle = '#0f0'; g.strokeRect(Math.round(player.x - d.ax), Math.round(player.y - d.ay), im.width, im.height); g.fillStyle = '#f00'; g.fillRect(player.x - 2, player.y - 2, 4, 4); }
 }
-
 function drawPickup() {
   if (pickup.taken || !A.icon) return;
   const bob = Math.sin(pickup.t * 3) * 6;
@@ -449,7 +512,17 @@ function draw() {
 // luz do disparo: brilho quente que se espalha pela sala e some rápido
 function drawFlashes() {
   if (!flashes.length) return;
-  g.save();
+  // estrela de clarão estilo desenho animado (contorno preto grosso), por cima de tudo
+  for (const f of flashes) {
+    const k = 1 - f.t / f.life; if (k < 0.35) continue;
+    const r = 26 * (0.6 + 0.6 * k);
+    g.save(); g.translate(f.x + Math.cos(f.a) * 10, f.y + Math.sin(f.a) * 10); g.rotate(f.a + f.seed);
+    g.beginPath();
+    for (let i = 0; i < 16; i++) { const rr = i % 2 ? r * 0.42 : r * (i % 4 ? 0.8 : 1.15); const a = i * Math.PI / 8; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    g.closePath(); g.lineWidth = 4; g.strokeStyle = '#0d0907'; g.fillStyle = '#ffe27a'; g.fill(); g.stroke();
+    g.beginPath(); g.arc(0, 0, r * 0.3, 0, 7); g.fillStyle = '#fffbe8'; g.fill();
+    g.restore();
+  }  g.save();
   g.globalCompositeOperation = 'lighter';
   for (const f of flashes) {
     const k = 1 - f.t / f.life;            // 1 -> 0
