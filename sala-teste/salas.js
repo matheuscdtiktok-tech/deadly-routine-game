@@ -196,7 +196,7 @@ function montarFila(n) {
   return f;
 }
 const todosInimigos = () => [...grinners, ...(window.bombas || []), ...(window.radios || [])];
-const vivos = () => grinners.some(e => !isDown(e)) || (window.bombas && bombas.length > 0) || (window.radios && radios.some(r => !r.morto));
+const vivos = () => (window.chefeVivo && chefeVivo()) || grinners.some(e => !isDown(e)) || (window.bombas && bombas.length > 0) || (window.radios && radios.some(r => !r.morto));
 // em qual câmara está um ponto (-1 = corredor)
 function camaraDe(x, y) {
   return MAPA.camaras.findIndex(c => x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1);
@@ -215,6 +215,7 @@ function aoReviver() {
   remove(grinners); enemyBullets.length = 0;
   if (window.bombas) { for (const b of bombas) volta('b', b); bombas.length = 0; }
   if (window.radios) { for (const r of radios) if (!r.morto) { r.dead = true; volta('r', r); } remove(radios); }
+  if (window.chefeReviver) chefeReviver();          // chefe.js
   sala.spawnT = 1;
 }
 
@@ -375,6 +376,8 @@ function gerarSala(n) {
     for (const o of obst) prepararObstaculo(o);
     sortearQuadros();
     montarMinimapa();
+    if (window.prepararChefe) prepararChefe(n);           // chefe.js
+    if (window.sortearArmadilhas) sortearArmadilhas(n);   // armadilhas.js: espinhos e serras
     if (window.sortearItens) sortearItens(n);
     if (window.sortearDiamantes) sortearDiamantes(n);   // diamantes.js: os colecionáveis desta sala (se houver)
     cam.snap = true;

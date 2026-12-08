@@ -17,7 +17,7 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - **Q:** lançar granada onde está a mira (precisa ter granadas: pegue no chão das salas)
 - **ESC ou P:** pausa (abre o menu; setas/W/S escolhem, Enter confirma, ou clique)
 - **F3:** debug
-- **9:** chama um Pavio · **8:** chama um Rádio · **0:** chama um Grinner (teste)
+- **9:** chama um Pavio · **8:** chama um Rádio · **0:** chama um Grinner · **7:** vai para a sala do chefe (teste)
 - **M:** liga/desliga a música ambiente ("The Grinner's Grin", `sons/musica/`, baixinha e em loop; começa no primeiro clique ou tecla)
 
 ### No celular (tela na horizontal)
@@ -49,6 +49,15 @@ Os controles de toque ligam sozinhos no primeiro toque (`sala-teste/toque.js`), 
   - Só atira quando te enxerga. Aguenta 7 tiros; explosões tiram 5.
   - Quando morre, se desmancha em estática, solta válvulas, botões e molas, e fica caído de lado na sala.
   - Código em `sala-teste/radio.js`.
+- **O MORCEGÃO** (mini-chefe, conceito desenhado no código, `sala-teste/chefe.js`): aparece **sempre na sala 7**.
+  - A sala 7 é uma arena grande com pilares, e ele aparece quando você entra nela.
+  - É um morcego gigante orelhudo, com luvas brancas nas asas, olhos de torta e um sorrisão de presas pingando ácido verde.
+  - Tem **2 barras de vida, uma sobre a outra**, embaixo da tela: a verde e depois a vermelha. São 30 tiros cada; explosões tiram 5.
+  - **Investida:** ele se encolhe, uma linha vermelha mostra o caminho e ele se joga reto, batendo na parede.
+  - **Pisada:** sobe alto (um círculo vermelho marca onde vai cair), despenca, faz um tremor em volta e derruba **pedras do teto**. A sombra de cada pedra cresce antes de ela cair.
+  - **Ácido:** cospe um leque de jatos e bolhas que viram **poças de ácido** no chão.
+  - **Quando sobra só a 2ª barra:** urra, fica **VERMELHO** e mais agressivo. Fica mais rápido, ataca mais seguido, faz 3 investidas em sequência, cospe mais, derruba mais pedras e ganha um ataque novo: gira no meio da arena **cuspindo ácido em espiral**.
+  - Ao morrer, despenca girando e deixa 2 velas de vida; a porta da arena se abre.
 - Os inimigos começam **dormindo** na câmara deles (Zzz, olhos fechados) e acordam quando te veem, quando você chega perto ou quando levam um tiro.
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
 
@@ -58,6 +67,14 @@ Provisórios, desenhados no código (`sala-teste/itens.js`). Algumas salas têm:
 - **Vela num pires:** devolve 2 velinhas de vida (não pega com a vida cheia).
 - **Granadas de abacaxi:** +2 no bolso (máximo 6, contador ao lado do tambor do revólver). A tecla **Q** lança uma onde está a mira, até 400 px. Ela voa em arco, quica nas paredes e obstáculos e explode depois de ~1,4 s. Se estiver perto, você também se machuca (1 velinha). A primeira sala sempre tem granadas.
 - **Barril explosivo:** é o barril vermelho com caveira e "PERIGO", que aparece em quase metade das câmaras. Com 2 tiros ele explode (furado, solta fumaça antes). Também explode com outras explosões, em cadeia. Some da sala depois.
+
+## Armadilhas
+
+Da sala 3 em diante aparecem armadilhas ao acaso, cada vez mais numerosas (`sala-teste/armadilhas.js`, provisórias):
+- **Espinhos:** placas de ferro no chão. As pontas tremem e fazem "tic-tic" (aviso), depois saltam para fora por quase 1 segundo.
+- **Serras:** uma lâmina girando que corre num trilho, de um lado para o outro (na horizontal ou na vertical), soltando faíscas. Fica mais rápida nas salas mais fundas.
+
+Cada uma tira 1 velinha, e a rolada passa por elas sem dano. Nunca aparecem na câmara da chegada nem na arena do chefe.
 
 ## Fases e diamantes
 

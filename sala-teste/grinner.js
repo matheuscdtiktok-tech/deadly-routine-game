@@ -249,7 +249,7 @@ function updateEnemies(dt) {
     b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 7) b.trail.shift();
     if (Math.hypot(b.x - player.x, b.y - (player.y - 60)) < 26 && !player.invuln && player.hurtT <= 0 && player.hp > 0) { b.dead = true; hurtPlayer(b, 1); }
     if ((window.balaBateu ? balaBateu(b, dt) : (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30)) || b.t > 4) {
-      b.dead = true; if (b.radio) { for (let k = 0; k < 3; k++) puffs.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 80, t: 0, life: 0.25, star: true }); continue; }
+      b.dead = true; if (b.radio || b.acido) { for (let k = 0; k < 3; k++) puffs.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 80, t: 0, life: 0.25, star: !b.acido, dust: !!b.acido }); continue; }
       inkSplat(Math.max(ROOM.x, Math.min(ROOM.x + ROOM.w, b.x)), Math.max(ROOM.y, Math.min(ROOM.y + ROOM.h, b.y)), 7);
     }
   }
@@ -371,6 +371,11 @@ function enemyDrawItems() {
 
 function drawInkDrops() {
   for (const b of enemyBullets) {    // bala de tinta do Grinner
+    if (b.acido) {                    // jato de ácido do Morcegão (chefe.js)
+      for (let i = 0; i < b.trail.length; i++) { const p = b.trail[i]; g.fillStyle = `rgba(140,210,70,${i / b.trail.length * 0.5})`; g.beginPath(); g.arc(p.x, p.y, 2 + i * 0.9, 0, 7); g.fill(); }
+      g.fillStyle = '#8fd14f'; g.strokeStyle = '#0d0907'; g.lineWidth = 3; g.beginPath(); g.ellipse(b.x, b.y, 10, 9, Math.atan2(b.vy, b.vx), 0, 7); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(240,255,200,0.75)'; g.beginPath(); g.arc(b.x - 3, b.y - 3, 2.6, 0, 7); g.fill(); continue;
+    }
     if (b.radio) {                    // chumbinho de escopeta do Rádio
       for (let i = 0; i < b.trail.length; i++) { const p = b.trail[i]; g.fillStyle = `rgba(255,200,90,${i / b.trail.length * 0.5})`; g.beginPath(); g.arc(p.x, p.y, 1 + i * 0.6, 0, 7); g.fill(); }
       g.fillStyle = '#e0b04a'; g.strokeStyle = '#0d0907'; g.lineWidth = 2.5; g.beginPath(); g.arc(b.x, b.y, 6, 0, 7); g.fill(); g.stroke();

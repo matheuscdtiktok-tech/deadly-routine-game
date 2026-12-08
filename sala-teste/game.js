@@ -192,6 +192,7 @@ function setState(s) {
 // câmera segue o jogador (olhando um pouco para onde a mira aponta), presa nas bordas do mundo
 function atualizarCamera(dt) {
   let tx = player.x - W / 2 + (mouse.sx - W / 2) * 0.18, ty = player.y - 70 - H / 2 + (mouse.sy - H / 2) * 0.18;
+  if (window.chefeVivo && chefeVivo()) { tx += (CHEFE.x - player.x) * 0.35; ty += (CHEFE.y - CHEFE.z - 40 - player.y) * 0.35; }   // chefe.js: enquadra os dois
   tx = WORLD.w <= W ? (WORLD.w - W) / 2 : Math.max(0, Math.min(WORLD.w - W, tx));
   ty = WORLD.h <= H ? (WORLD.h - H) / 2 : Math.max(0, Math.min(WORLD.h - H, ty));
   const k = cam.snap ? 1 : 1 - Math.exp(-dt * 7); cam.snap = false;
@@ -344,6 +345,8 @@ function updateWorld(dt) {
   if (window.updateBombas) updateBombas(dt);     // bomba.js: o Pavio
   if (window.updateRadios) updateRadios(dt);     // radio.js: o Rádio
   if (window.updateDiamantes) updateDiamantes(dt);   // diamantes.js: colecionáveis
+  if (window.updateChefe) updateChefe(dt);           // chefe.js: o Morcegão
+  if (window.updateArmadilhas) updateArmadilhas(dt); // armadilhas.js
   if (window.updateItens) updateItens(dt);       // itens.js: vida, granadas
   if (window.updateRooms) updateRooms(dt);       // salas.js: portas e troca de sala
   // --- pegar arma ---
@@ -607,6 +610,8 @@ function draw() {
   if (window.bombaDrawItems) items.push(...bombaDrawItems());
   if (window.radioDrawItems) items.push(...radioDrawItems());
   if (window.diamantesDrawItems) items.push(...diamantesDrawItems());
+  if (window.chefeDrawItems) items.push(...chefeDrawItems());
+  if (window.armadilhasDrawItems) items.push(...armadilhasDrawItems());
   if (window.itensDrawItems) items.push(...itensDrawItems());   // salas.js: caixas, paredes, lápides…
   items.sort((a, b) => a.y - b.y);
   drawCasings();
@@ -627,6 +632,7 @@ function draw() {
   drawHud();
   if (window.drawToque) drawToque();               // toque.js: controles na tela do celular
   if (window.drawRoomOverlay) drawRoomOverlay();   // escurece na troca de sala
+  if (window.drawChefeHud) drawChefeHud();         // chefe.js: as 2 barras de vida
   if (window.drawDiamantesHud) drawDiamantesHud(); // diamantes.js: faixa dos 7 ao pegar um
   if (window.drawMenu) drawMenu();                 // menu.js: pausa
 }

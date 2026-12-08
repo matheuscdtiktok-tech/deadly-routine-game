@@ -178,6 +178,58 @@ function sfx(nome, forca = 1) {
     case 'menu-ok':        // escolheu
       sfxTom(t, 'sine', 784, 790, 0.2, 0.15, 0.4); sfxTom(t + 0.07, 'sine', 1175, 1180, 0.2, 0.2, 0.4);
       break;
+    case 'morcego-grito': {  // guincho de morcego gigante: dois serrotes agudos com vibrato + chiado
+      for (const [f0, f1] of [[1700, 2600], [1300, 2100]]) {
+        const o = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain(), gn = ac.createGain(), bp = ac.createBiquadFilter();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.25); o.frequency.exponentialRampToValueAtTime(f0 * 0.8, t + 0.7);
+        lfo.frequency.value = 34; lg.gain.value = 120; lfo.connect(lg); lg.connect(o.frequency);
+        bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 1.2;
+        sfxEnv(gn, t, 0.22 * forca, 0.03, 0.7); o.connect(bp); bp.connect(gn); sfxSaida(gn, 1.2);
+        o.start(t); lfo.start(t); o.stop(t + 0.8); lfo.stop(t + 0.8);
+      }
+      sfxRuido(t, 'highpass', 3000, 0.7, 0.25 * forca, 0.6, 0, 0.8);
+      break;
+    }
+    case 'asa':            // bater de asa forte (a investida)
+      sfxRuido(t, 'lowpass', 600, 0.8, 0.7 * forca, 0.3, 150, 0.6);
+      break;
+    case 'cuspe':          // cuspida de ácido: jato molhado + bolhinhas chiando
+      sfxRuido(t, 'bandpass', 900, 1.2, 0.6 * forca, 0.22, 300, 0.6);
+      for (let i = 0; i < 4; i++) sfxTom(t + 0.05 + i * 0.04, 'sine', 500 + Math.random() * 500, 1400, 0.08 * forca, 0.06, 0.3);
+      sfxRuido(t + 0.1, 'highpass', 4000, 0.6, 0.15 * forca, 0.4, 0, 0.3);
+      break;
+    case 'pancada':        // corpo enorme batendo no chão
+      sfxTom(t, 'sine', 90, 28, 1.5 * forca, 0.7, 1);
+      sfxRuido(t, 'lowpass', 1200, 0.8, 1.0 * forca, 0.5, 100, 1.5);
+      break;
+    case 'pedra':          // pedra caindo do teto e rachando
+      sfxRuido(t, 'bandpass', 500, 1.5, 0.7 * forca, 0.18, 200, 0.8);
+      sfxTom(t, 'sine', 140, 50, 0.5 * forca, 0.2, 0.6); sfxClique(t + 0.03, 1800, 0.25 * forca);
+      break;
+    case 'chefe-furia':    // urro de fúria: serrote grave descendo com ronco
+      { const o = ac.createOscillator(), gn = ac.createGain(), lp = ac.createBiquadFilter();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(90, t + 1.4);
+        lp.type = 'lowpass'; lp.frequency.value = 1400; sfxEnv(gn, t, 0.5 * forca, 0.08, 1.4); o.connect(lp); lp.connect(gn); sfxSaida(gn, 1.5); o.start(t); o.stop(t + 1.6); }
+      sfxRuido(t, 'bandpass', 700, 0.6, 0.6 * forca, 1.3, 200, 1.5);
+      break;
+    case 'chefe-morte':    // guincho que despenca
+      { const o = ac.createOscillator(), gn = ac.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(2200, t); o.frequency.exponentialRampToValueAtTime(120, t + 1.8);
+        sfxEnv(gn, t, 0.3 * forca, 0.02, 1.8); o.connect(gn); sfxSaida(gn, 1.5); o.start(t); o.stop(t + 2); }
+      sfxRuido(t, 'highpass', 2500, 0.6, 0.3 * forca, 1.5, 300, 1);
+      break;
+    case 'morcego-dano':   // tiro no couro do morcego
+      sfxRuido(t, 'bandpass', 600, 2, 0.4 * forca, 0.07, 0, 0.3); sfxTom(t, 'square', 1400 * v, 900, 0.06 * forca, 0.08, 0.2);
+      break;
+    case 'espinho':        // espinhos saltando do chão
+      sfxMetal(t, 900 * v, 0.3 * forca, 0.25, 0.5); sfxRuido(t, 'highpass', 2500, 1, 0.35 * forca, 0.08, 0, 0.3);
+      break;
+    case 'espinho-aviso':  // tremidinha antes de saltar
+      for (let i = 0; i < 3; i++) sfxClique(t + i * 0.06, 2000, 0.12 * forca);
+      break;
+    case 'serra':          // lâmina pegou o jogador
+      sfxRuido(t, 'bandpass', 3000, 3, 0.5 * forca, 0.25, 1800, 0.4); sfxTom(t, 'sawtooth', 380, 300, 0.12 * forca, 0.25, 0.3);
+      break;
     case 'clang':          // bala batendo no casco de ferro da bomba
       sfxMetal(t, 520 * v, 0.45 * forca, 0.35, 0.6); sfxClique(t, 2400, 0.35 * forca);
       break;
