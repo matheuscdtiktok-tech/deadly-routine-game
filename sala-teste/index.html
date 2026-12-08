@@ -2,6 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,15 +21,14 @@
 <canvas id="c"></canvas>
 <div id="hud">WASD andar · pegue o revólver · botão DIREITO mira · botão ESQUERDO atira (dá para correr atirando) · R recarrega · SHIFT rola · Q granada · F3 debug</div>
 <div id="load">carregando…</div>
-<script src="sprites-data.js"></script>
-<script src="folhas.js"></script>
-<script src="sons.js"></script>
-<script src="game.js"></script>
-<script src="grinner.js"></script>
-<script src="bomba.js"></script>
-<script src="itens.js"></script>
-<script src="radio.js"></script>
-<script src="salas.js"></script>
-<script src="toque.js"></script>
+<script>
+// carrega sempre a versão mais nova do código (o navegador não usa a cópia velha guardada)
+(function () {
+  const v = Date.now();
+  for (const f of ["sprites-data.js","folhas.js","sons.js","game.js","grinner.js","bomba.js","itens.js","radio.js","salas.js","toque.js"]) {
+    const s = document.createElement('script'); s.src = f + '?v=' + v; s.async = false; document.body.appendChild(s);
+  }
+})();
+</script>
 </body>
 </html>
