@@ -95,7 +95,10 @@ $fixo = @{ 'south' = @(95, 95); 'south-south-west' = @(40, 75); 'south-south-eas
 $sets = [ordered]@{ idle = 'rotacoes/{d}.png'; walk = 'andar/{d}/0.png'; gunIdle = 'revolver/rotacoes/{d}.png'; gunWalk = 'revolver/andar/{d}/0.png';
                     aimIdle = 'mira/rotacoes/{d}.png'; aimLoop = 'mira/parado/{d}/0.png'; shot = 'mira/tiro/{d}/0.png';
                     reload = 'revolver/recarregar/{d}/0.png'; roll = 'rolar/{d}/0.png'; gunRoll = 'revolver/rolar/{d}/0.png';
-                    runAim = 'mira/correr/{d}/0.png'; idleLoop = 'parado/{d}/0.png'; gunIdleLoop = 'revolver/parado/{d}/0.png' }
+                    runAim = 'mira/correr/{d}/0.png'; idleLoop = 'parado/{d}/0.png'; gunIdleLoop = 'revolver/parado/{d}/0.png';
+                    # inimigo básico (Sorridente)
+                    enIdle = '../inimigos/sorridente/parado/{d}/0.png'; enRun = '../inimigos/sorridente/correr/{d}/0.png'; enAtk = '../inimigos/sorridente/ataque/{d}/0.png';
+                    enDeath = '../inimigos/sorridente/morte/{d}/0.png'; enTwitch = '../inimigos/sorridente/espasmo/{d}/0.png' }
 $out = [ordered]@{}
 foreach ($k in $sets.Keys) {
   $o = [ordered]@{}

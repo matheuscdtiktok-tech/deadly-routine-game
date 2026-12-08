@@ -297,6 +297,7 @@ function dust(x, y, n) {
 }
 
 function updateWorld(dt) {
+  if (window.updateEnemies) updateEnemies(dt);   // inimigo.js
   // --- pegar arma ---
   if (!pickup.taken && Math.hypot(player.x - pickup.x, player.y - pickup.y) < 48) {
     pickup.taken = true; player.hasGun = true; player.ammo = MAG;
@@ -439,7 +440,9 @@ function drawPlayer() {
   const st = player.state;
   // parado o coice já está desenhado nos quadros do tiro; correndo, o empurrão leve faz o papel dele
   const push = STD && st === 'shot' ? 0.3 : 1;
+  if (player.hurtT > 0 && Math.floor(player.hurtT * 14) % 2) g.globalAlpha = 0.35;   // pisca depois de apanhar
   g.drawImage(im, Math.round(player.x - d.ax + rx * push), Math.round(player.y - d.ay + ry * push));
+  g.globalAlpha = 1;
   if (debug) { g.strokeStyle = '#0f0'; g.strokeRect(Math.round(player.x - d.ax), Math.round(player.y - d.ay), im.width, im.height); g.fillStyle = '#f00'; g.fillRect(player.x - 2, player.y - 2, 4, 4); }
 }
 function drawPickup() {
@@ -472,6 +475,7 @@ function drawBullets() {
 }
 
 function drawHud() {
+  if (window.drawEnemyHud) drawEnemyHud();
   g.font = 'bold 20px Georgia'; g.textAlign = 'center';
   for (const p of popups) {
     const k = p.t / 1.1;
@@ -510,10 +514,13 @@ function draw() {
   if (shake > 0) { g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= 0.8; if (shake < 0.3) shake = 0; }
   g.drawImage(floorCanvas, 0, 0);
   // ordena por y: ícone e jogador
-  const items = [{ y: pickup.y, f: drawPickup }, { y: player.y, f: drawPlayer }].sort((a, b) => a.y - b.y);
+  const items = [{ y: pickup.y, f: drawPickup }, { y: player.y, f: drawPlayer }];
+  if (window.enemyDrawItems) items.push(...enemyDrawItems());
+  items.sort((a, b) => a.y - b.y);
   drawCasings();
   for (const it of items) it.f();
   drawBullets();
+  if (window.drawInkDrops) drawInkDrops();
   // luz da vela do jogador
   const lx = player.x, ly = player.y - 120;
   const lg = g.createRadialGradient(lx, ly, 30, lx, ly, 520);
@@ -599,7 +606,7 @@ function loop(t) {
   requestAnimationFrame(loop);
 }
 
-loadAll().then(() => {
+loadAll().then(() => window.loadEnemies && loadEnemies()).then(() => {
   if (!window.SPRITE_DATA) { document.getElementById("load").textContent = "faltando sprites-data.js (rode gerar-dados.ps1)"; return; }
   const missing = ['idle', 'walk', 'gunIdle', 'gunWalk'].filter(k => !A[k]);
   if (missing.length) { document.getElementById('load').textContent = 'faltando sprites: ' + missing.join(', '); return; }
