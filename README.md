@@ -15,6 +15,7 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - **R:** recarregar (atirar sem bala também recarrega)
 - **Shift:** rolar (cambalhota na direção das setas; sem setas, para onde ele está virado)
 - **F3:** debug
+- **M:** liga/desliga a música ambiente ("The Grinner's Grin", `sons/musica/`, baixinha e em loop; começa no primeiro clique ou tecla)
 
 ## Inimigos
 

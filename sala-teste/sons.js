@@ -115,3 +115,17 @@ function sfx(nome, forca = 1) {
     }
   }
 }
+
+// ---------- música ambiente ----------
+// "The Grinner's Grin", baixinha e em loop. O navegador só deixa tocar depois do primeiro clique/tecla.
+// Tecla M liga/desliga.
+const MUSICA = new Audio('../sons/musica/the-grinners-grin.mp3');
+MUSICA.loop = true; MUSICA.preload = 'auto'; MUSICA.volume = 0.18;
+let musicaLigada = true;
+function tocarMusica() { if (musicaLigada && MUSICA.paused) MUSICA.play().catch(() => {}); }
+['pointerdown', 'mousedown', 'keydown'].forEach(ev => addEventListener(ev, tocarMusica, { passive: true }));
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyM' || e.repeat) return;
+  musicaLigada = !musicaLigada;
+  if (musicaLigada) MUSICA.play().catch(() => {}); else MUSICA.pause();
+});
