@@ -347,6 +347,7 @@ function updateWorld(dt) {
   if (window.updateDiamantes) updateDiamantes(dt);   // diamantes.js: colecionáveis
   if (window.updateChefe) updateChefe(dt);           // chefe.js: o Morcegão
   if (window.updateArmadilhas) updateArmadilhas(dt); // armadilhas.js
+  if (window.updateBaus) updateBaus(dt);             // baus.js: baús, emboscada, mímicos, porta de diamante
   if (window.updateItens) updateItens(dt);       // itens.js: vida, granadas
   if (window.updateRooms) updateRooms(dt);       // salas.js: portas e troca de sala
   // --- pegar arma ---
@@ -612,6 +613,7 @@ function draw() {
   if (window.diamantesDrawItems) items.push(...diamantesDrawItems());
   if (window.chefeDrawItems) items.push(...chefeDrawItems());
   if (window.armadilhasDrawItems) items.push(...armadilhasDrawItems());
+  if (window.bausDrawItems) items.push(...bausDrawItems());
   if (window.itensDrawItems) items.push(...itensDrawItems());   // salas.js: caixas, paredes, lápides…
   items.sort((a, b) => a.y - b.y);
   drawCasings();

@@ -1,7 +1,7 @@
 // DEADLY ROUTINE — controles de toque (celular na horizontal).
 // Liga sozinho no primeiro toque na tela. Dois analógicos que aparecem onde o dedo encosta:
 //   esquerda: andar · direita: mirar (empurrando até o fim, atira sem parar)
-// Botões: ROLAR, GRANADA, e tocar no tambor do revólver recarrega.
+// Botões: ROLAR, GRANADA, ABRIR (só aparece perto de baú/porta), e tocar no tambor do revólver recarrega.
 // Em pé (retrato) aparece um aviso para girar o celular; o jogo tenta entrar em tela cheia e travar na horizontal.
 'use strict';
 
@@ -14,6 +14,7 @@ const TQ_BOTOES = {
   granada: { x: W - 104, y: H - 200, r: 42, txt: 'GRANADA' },
   recarga: { x: W - 90,  y: H - 70,  r: 46, txt: '' },        // o próprio tambor do revólver
   pausa:   { x: 58,      y: 58,      r: 32, txt: 'II' },      // abre o menu (menu.js)
+  usar:    { x: W - 250, y: H - 250, r: 46, txt: 'ABRIR' },   // baús e porta de diamante (baus.js)
 };
 
 function tqPonto(t) {
@@ -21,10 +22,12 @@ function tqPonto(t) {
   return { x: (t.clientX - r.left) * W / r.width, y: (t.clientY - r.top) * H / r.height };
 }
 function tqBotao(p) {
-  for (const [nome, b] of Object.entries(TQ_BOTOES)) if (Math.hypot(p.x - b.x, p.y - b.y) < b.r + 8) return nome;
+  for (const [nome, b] of Object.entries(TQ_BOTOES)) if (Math.hypot(p.x - b.x, p.y - b.y) < b.r + 8 && (nome !== 'usar' || tqPodeUsar())) return nome;
   return null;
 }
+const tqPodeUsar = () => !!(window.usavelPerto && usavelPerto());
 function tqApertar(nome) {
+  if (nome === 'usar') { if (window.usar) usar(); return; }
   if (nome === 'rolar') player.rollBuffer = 0.15;
   else if (nome === 'granada') { if (window.lancarGranada) lancarGranada(); }
   else if (nome === 'recarga') reload();
@@ -142,11 +145,12 @@ function drawToque() {
       g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.stroke(); g.setLineDash([]);
       continue;
     }
+    if (nome === 'usar' && !tqPodeUsar()) continue;
     if (nome === 'granada' && !player.granadas) g.globalAlpha = 0.25; else g.globalAlpha = apertado ? 0.95 : 0.6;
     g.fillStyle = apertado ? '#c9a44c' : 'rgba(43,36,32,0.85)'; g.strokeStyle = '#0d0907'; g.lineWidth = 4;
     g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.stroke();
     g.strokeStyle = '#c9a44c'; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, b.r - 6, 0, 7); g.stroke();
-    g.fillStyle = '#f3e7c8'; g.font = `bold ${nome === 'rolar' ? 17 : nome === 'pausa' ? 22 : 13}px Georgia`; g.fillText(b.txt, b.x, b.y);
+    g.fillStyle = '#f3e7c8'; g.font = `bold ${nome === 'rolar' || nome === 'usar' ? 17 : nome === 'pausa' ? 22 : 13}px Georgia`; g.fillText(b.txt, b.x, b.y);
     if (nome === 'granada') { g.font = 'bold 15px Georgia'; g.fillText('×' + (player.granadas || 0), b.x, b.y + 17); }
   }
   g.restore();

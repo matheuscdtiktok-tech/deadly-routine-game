@@ -221,6 +221,39 @@ function sfx(nome, forca = 1) {
     case 'morcego-dano':   // tiro no couro do morcego
       sfxRuido(t, 'bandpass', 600, 2, 0.4 * forca, 0.07, 0, 0.3); sfxTom(t, 'square', 1400 * v, 900, 0.06 * forca, 0.08, 0.2);
       break;
+    case 'bau': {          // baú abrindo: trinco, rangido curto e um brilho de tesouro
+      sfxClique(t, 1500, 0.6); sfxMetal(t + 0.02, 640 * v, 0.18, 0.25);
+      sfxRuido(t + 0.04, 'bandpass', 420, 3, 0.35, 0.3, 260, 0.5);
+      [784, 988, 1175, 1568].forEach((f, i) => sfxTom(t + 0.18 + i * 0.07, 'triangle', f, f * 1.003, 0.16, 0.45, 1));
+      break;
+    }
+    case 'trancado':       // tentou abrir trancado: chacoalhar de corrente
+      for (let i = 0; i < 4; i++) sfxMetal(t + i * 0.045, (900 + Math.random() * 500) * v, 0.12, 0.12, 0.3);
+      sfxClique(t, 1100, 0.4);
+      break;
+    case 'grade':          // grade de ferro subindo/descendo: arrasto metálico
+      sfxRuido(t, 'bandpass', 900, 4, 0.4, 0.35, 500, 0.6); sfxMetal(t + 0.3, 330 * v, 0.35, 0.6, 0.8);
+      break;
+    case 'mimico': {       // mímico: rosnado grave + estalo de dentes
+      const o = ac.createOscillator(), gn = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(95 * v, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.6);
+      lfo.frequency.value = 28; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency);
+      sfxEnv(gn, t, 0.4 * forca, 0.03, 0.6); o.connect(gn); sfxSaida(gn, 0.8); o.start(t); o.stop(t + 0.7); lfo.start(t); lfo.stop(t + 0.7);
+      sfxRuido(t, 'bandpass', 1800, 3, 0.4 * forca, 0.05, 0, 0.3);
+      break;
+    }
+    case 'mordida':        // CHOMP: madeira batendo com força
+      sfxRuido(t, 'bandpass', 600 * v, 2, 0.8 * forca, 0.08, 0, 0.5); sfxTom(t, 'sine', 180, 60, 0.6 * forca, 0.15, 0.5);
+      sfxClique(t + 0.01, 2200, 0.5 * forca);
+      break;
+    case 'mimico-dano':    // tiro na madeira do mímico
+      sfxRuido(t, 'bandpass', 800 * v, 2.5, 0.45 * forca, 0.07, 0, 0.4); sfxTom(t, 'square', 140 * v, 90, 0.1 * forca, 0.1, 0.2);
+      break;
+    case 'mimico-morte':   // o baú se despedaça
+      sfxRuido(t, 'lowpass', 2400, 0.8, 0.9 * forca, 0.5, 200, 1.2);
+      for (let i = 0; i < 5; i++) sfxRuido(t + 0.05 + i * 0.07, 'bandpass', 500 + Math.random() * 900, 3, 0.35, 0.08, 0, 0.5);
+      sfxTom(t, 'sawtooth', 220, 50, 0.25 * forca, 0.8, 1);
+      break;
     case 'espinho':        // espinhos saltando do chão
       sfxMetal(t, 900 * v, 0.3 * forca, 0.25, 0.5); sfxRuido(t, 'highpass', 2500, 1, 0.35 * forca, 0.08, 0, 0.3);
       break;

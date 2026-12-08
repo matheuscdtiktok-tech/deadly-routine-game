@@ -1,12 +1,12 @@
 // DEADLY ROUTINE — fases e diamantes (os colecionáveis).
 // Uma fase é uma sequência de salas (mini-dungeons). Cada fase esconde 7 diamantes, um de cada cor,
-// espalhados ao acaso pelas salas dela: algumas salas não têm nenhum, outras têm dois ou três.
+// espalhados ao acaso pelas salas dela: no máximo UM por sala, e nem toda sala tem (a do chefe nunca tem).
 // Eles ficam em cantos e câmaras longe da entrada, brilhando de leve. Quem sai da sala sem pegar, perdeu.
 // O menu de pausa (menu.js) mostra as silhuetas dos 7 e vai pintando os que você pegou.
 'use strict';
 
 const FASES = [
-  { nome: 'O PORÃO DO TEATRO', salas: 5, diamantes: 7, conceito: '../inimigos/grinner/conceito_v2_x4.png', recorte: [68, 0, 400, 400] },
+  { nome: 'O PORÃO DO TEATRO', salas: 10, diamantes: 7, conceito: '../inimigos/grinner/conceito_v2_x4.png', recorte: [68, 0, 400, 400] },
 ];
 // depois da última fase desenhada, as próximas repetem o molde com outro nome (provisório)
 function dadosFase(i) {
@@ -26,15 +26,13 @@ const DIAM_CORES = [
 const DIAM = { fase: -1, plano: [], pegos: new Set(), noChao: [], avisoT: 0, kills: 0, salaAtual: 1 };
 window.DIAM = DIAM;
 
-// começo de fase: sorteia em qual sala fica cada um dos 7 (no máximo 3 por sala)
+// começo de fase: sorteia em qual sala fica cada um dos 7 (um por sala, em salas diferentes; a última é a do chefe)
 function iniciarFase(fi) {
   const f = dadosFase(fi);
   DIAM.fase = fi; DIAM.pegos = new Set();
   DIAM.plano = Array.from({ length: f.salas }, () => []);
-  for (let c = 0; c < f.diamantes; c++) {
-    let s; do { s = Math.floor(Math.random() * f.salas); } while (DIAM.plano[s].length >= 3);
-    DIAM.plano[s].push(c % DIAM_CORES.length);
-  }
+  const ordem = Array.from({ length: Math.max(1, f.salas - 1) }, (_, i) => i).sort(() => Math.random() - .5);
+  for (let c = 0; c < f.diamantes; c++) DIAM.plano[ordem[c % ordem.length]].push(c % DIAM_CORES.length);
 }
 
 // chamado pelo gerador (salas.js) toda vez que uma sala nova fica pronta
@@ -70,6 +68,7 @@ function sortearDiamantes(n) {
 }
 
 function updateDiamantes(dt) {
+  if (!(window.FIM && FIM.on)) DIAM.tempo = (DIAM.tempo || 0) + dt;   // relógio da jogada (tela de vitória)
   DIAM.avisoT = Math.max(0, DIAM.avisoT - dt);
   for (const dm of DIAM.noChao) {
     dm.t += dt; dm.brilhoT -= dt;

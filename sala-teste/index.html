@@ -25,7 +25,7 @@
 // carrega sempre a versão mais nova do código (o navegador não usa a cópia velha guardada)
 (function () {
   const v = Date.now();
-  for (const f of ["sprites-data.js","folhas.js","sons.js","game.js","grinner.js","bomba.js","itens.js","radio.js","chefe.js","armadilhas.js","diamantes.js","salas.js","menu.js","toque.js"]) {
+  for (const f of ["sprites-data.js","folhas.js","sons.js","game.js","grinner.js","bomba.js","itens.js","radio.js","chefe.js","armadilhas.js","diamantes.js","baus.js","salas.js","menu.js","toque.js"]) {
     const s = document.createElement('script'); s.src = f + '?v=' + v; s.async = false; document.body.appendChild(s);
   }
 })();

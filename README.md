@@ -15,6 +15,7 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - **R:** recarregar (atirar sem bala também recarrega)
 - **Shift:** rolar (cambalhota na direção das setas; sem setas, para onde ele está virado)
 - **Q:** lançar granada onde está a mira (precisa ter granadas: pegue no chão das salas)
+- **E:** abrir baú ou porta de diamante (aparece um "E" em cima quando dá)
 - **ESC ou P:** pausa (abre o menu; setas/W/S escolhem, Enter confirma, ou clique)
 - **F3:** debug
 - **9:** chama um Pavio · **8:** chama um Rádio · **0:** chama um Grinner · **7:** vai para a sala do chefe (teste)
@@ -26,6 +27,7 @@ Os controles de toque ligam sozinhos no primeiro toque (`sala-teste/toque.js`), 
 - **Lado esquerdo da tela:** um analógico aparece onde o dedo encosta, para andar.
 - **Lado direito:** outro analógico, para mirar. Empurrando até o fim, atira sem parar e recarrega sozinho quando o tambor esvazia.
 - **ROLAR**, **GRANADA** (mostra quantas você tem) e **tocar no tambor** do revólver para recarregar.
+- **ABRIR:** só aparece perto de um baú ou de uma porta de diamante.
 - **II** (canto de cima à esquerda): pausa.
 
 ## Inimigos
@@ -49,15 +51,20 @@ Os controles de toque ligam sozinhos no primeiro toque (`sala-teste/toque.js`), 
   - Só atira quando te enxerga. Aguenta 7 tiros; explosões tiram 5.
   - Quando morre, se desmancha em estática, solta válvulas, botões e molas, e fica caído de lado na sala.
   - Código em `sala-teste/radio.js`.
-- **O MORCEGÃO** (mini-chefe, conceito desenhado no código, `sala-teste/chefe.js`): aparece **sempre na sala 7**.
-  - A sala 7 é uma arena grande com pilares, e ele aparece quando você entra nela.
+- **O MORCEGÃO** (mini-chefe, conceito desenhado no código, `sala-teste/chefe.js`): aparece **sempre na sala 10**, a última da fase.
+  - A sala 10 é uma arena grande com pilares, e ele aparece quando você entra nela.
   - É um morcego gigante orelhudo, com luvas brancas nas asas, olhos de torta e um sorrisão de presas pingando ácido verde.
   - Tem **2 barras de vida, uma sobre a outra**, embaixo da tela: a verde e depois a vermelha. São 30 tiros cada; explosões tiram 5.
   - **Investida:** ele se encolhe, uma linha vermelha mostra o caminho e ele se joga reto, batendo na parede.
   - **Pisada:** sobe alto (um círculo vermelho marca onde vai cair), despenca, faz um tremor em volta e derruba **pedras do teto**. A sombra de cada pedra cresce antes de ela cair.
   - **Ácido:** cospe um leque de jatos e bolhas que viram **poças de ácido** no chão.
   - **Quando sobra só a 2ª barra:** urra, fica **VERMELHO** e mais agressivo. Fica mais rápido, ataca mais seguido, faz 3 investidas em sequência, cospe mais, derruba mais pedras e ganha um ataque novo: gira no meio da arena **cuspindo ácido em espiral**.
-  - Ao morrer, despenca girando e deixa 2 velas de vida; a porta da arena se abre.
+  - Ao morrer, despenca girando e deixa 2 velas de vida. **Matar o Morcegão termina o jogo:** aparece a tela **VOCÊ VENCEU!** com os diamantes que você pegou, os inimigos derrotados e o tempo. Clique, toque ou aperte Enter para jogar de novo.
+- **O MÍMICO** (conceito desenhado no código, `sala-teste/baus.js`): **10% dos baús** comuns são mímicos.
+  - Parece um baú igualzinho; o único aviso é que, de vez em quando, ele estremece sozinho.
+  - Ao abrir, ele se levanta: um monstro alto, com o baú como cabeça, pernas e braços de mangueira, luvas brancas e sapatões. A tampa vira uma bocarra com dentes, língua pendurada e olhos de desenho animado.
+  - Ataca **corpo a corpo**: vem andando e mastigando o ar, se encolhe de boca escancarada (o aviso) e dá um **bote mordendo** (1 velinha).
+  - Aguenta 14 tiros; explosões tiram 5. Conta como inimigo da sala e, ao morrer, solta uma vela e granadas.
 - Os inimigos começam **dormindo** na câmara deles (Zzz, olhos fechados) e acordam quando te veem, quando você chega perto ou quando levam um tiro.
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
 
@@ -76,13 +83,27 @@ Da sala 3 em diante aparecem armadilhas ao acaso, cada vez mais numerosas (`sala
 
 Cada uma tira 1 velinha, e a rolada passa por elas sem dano. Nunca aparecem na câmara da chegada nem na arena do chefe.
 
+## Baús e portas de diamante
+
+Código em `sala-teste/baus.js` (desenhos provisórios):
+- **Baú:** no máximo **um por sala**, e nem toda sala tem. Chegue perto e aperte **E** (no celular, **ABRIR**). Dentro há velas de vida e granadas, que pulam para fora.
+- **Baú da emboscada:** alguns baús ficam **acorrentados**, com cadeado vermelho, numa câmara sem inimigos.
+  - Quando você entra nessa câmara, **grades de ferro sobem** nas passagens (a porta se fecha atrás de você) e aparece uma **horda de 2 a 4 inimigos**, já acordados.
+  - O baú só destranca quando todos morrem; as grades descem junto. Esse baú vem mais cheio.
+  - Se você morrer no meio, as grades abaixam e a emboscada arma de novo.
+- **Porta de diamante:** algumas salas têm, na parede de uma câmara, uma **porta de pedra com o ícone de um diamante** de uma cor (sempre de um diamante de uma sala anterior).
+  - Ela só abre (E) se você já pegou **aquele** diamante; sem ele, aparece "precisa: rubi" (ou a cor que for).
+  - Atrás dela fica uma **salinha secreta**: pequena, sem inimigos e sem armadilhas, e **sempre com um baú dourado** cheio. Ela fica no escuro, e fora do minimapa, até a porta abrir.
+  - A salinha não conta como sala da fase.
+- No minimapa aparecem os baús fechados (vermelho = trancado) e a porta de diamante, na cor do diamante.
+
 ## Fases e diamantes
 
-Uma **fase** é uma sequência de 5 salas. A fase 1 é **O PORÃO DO TEATRO**; depois dela, por enquanto, as fases repetem o molde com outro nome.
+Por enquanto só existe a fase de teste, **O PORÃO DO TEATRO**, com **10 salas** (as salinhas de diamante não contam). A sala 10 é a arena do **Morcegão**, e matar ele completa o jogo.
 
 Os **diamantes** são os colecionáveis (`sala-teste/diamantes.js`, desenhados em código por enquanto):
 - Cada fase tem **7**, um de cada cor: rubi, âmbar, topázio, esmeralda, água-marinha, safira e ametista.
-- Eles são sorteados ao acaso pelas salas da fase, no máximo 3 por sala. Muitas salas não têm nenhum.
+- Eles são sorteados ao acaso pelas salas 1 a 9, **no máximo um por sala**. Nem toda sala tem, e a sala do chefe nunca tem.
 - Ficam escondidos em cantos e câmaras longe da entrada, girando, brilhando e soltando faíscas.
 - Ao pegar um, toca um arpejo de cristal e aparece no alto da tela a fileira dos 7.
 - Sair da sala sem pegar o diamante dela = perdeu aquele.
@@ -91,7 +112,7 @@ Os **diamantes** são os colecionáveis (`sala-teste/diamantes.js`, desenhados e
 
 Inspirado no layout de menus de pausa de plataforma 3D dos anos 2000, mas com cara de cartaz dos anos 30 (`sala-teste/menu.js`):
 - um anel de madeira vermelha com frisos de latão;
-- **em cima:** o nome da fase numa faixa, com "FASE 1 · SALA x/5";
+- **em cima:** o nome da fase numa faixa, com "FASE 1 · SALA x/10";
 - **no meio:** a imagem conceito da fase num medalhão. Por enquanto é o conceito do Grinner no palco, `inimigos/grinner/conceito_v2_x4.png`;
 - **à direita:** as 7 silhuetas de diamante. As que você já pegou aparecem coloridas, girando;
 - **à esquerda:** velinhas de vida, granadas e inimigos derrotados;

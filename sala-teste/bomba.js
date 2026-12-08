@@ -72,6 +72,7 @@ function explosao(x0, y0, op = {}) {
   for (const b of bombas) if (!b.dead && b !== op.fonte && b.state !== 'spawn' && dist(b) < raio + 30) acender(b, 0.15 + Math.random() * 0.1);   // em cadeia
   if (window.radioExplosao) radioExplosao(e.x, e.y, raio);   // radio.js
   if (window.chefeExplosao) chefeExplosao(e.x, e.y, raio);   // chefe.js
+  if (window.mimicoExplosao) mimicoExplosao(e.x, e.y, raio); // baus.js
   if (window.aoExplodir) aoExplodir(e.x, e.y, raio, op.fonte);   // itens.js: barris explosivos e granadas no chão
 }
 

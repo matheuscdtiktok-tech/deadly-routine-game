@@ -180,7 +180,7 @@ function sortearInimigos(n) { return ri(1, Math.min(4, 1 + Math.ceil(n / 2))); }
 function inimigosIniciais() { sala.fila = montarFila(1); sala.spawnT = 0; }
 function montarFila(n) {
   if (window.CH_SALA && n === CH_SALA) return [];          // chefe.js: na arena só tem o chefe
-  const f = [], cams = MAPA.camaras.map((_, i) => i).filter(i => i !== MAPA.ent);
+  const f = [], cams = MAPA.camaras.map((_, i) => i).filter(i => i !== MAPA.ent && i !== MAPA.semInimigos);
   for (const c of cams) {
     const k = n === 1 ? 1 : sortearInimigos(n);
     for (let j = 0; j < k; j++) {
@@ -195,8 +195,8 @@ function montarFila(n) {
   }
   return f;
 }
-const todosInimigos = () => [...grinners, ...(window.bombas || []), ...(window.radios || [])];
-const vivos = () => (window.chefeVivo && chefeVivo()) || grinners.some(e => !isDown(e)) || (window.bombas && bombas.length > 0) || (window.radios && radios.some(r => !r.morto));
+const todosInimigos = () => [...grinners, ...(window.bombas || []), ...(window.radios || []), ...(window.mimicos || [])];
+const vivos = () => (window.chefeVivo && chefeVivo()) || grinners.some(e => !isDown(e)) || (window.bombas && bombas.length > 0) || (window.radios && radios.some(r => !r.morto)) || (window.mimicoVivo && mimicoVivo());
 // em qual câmara está um ponto (-1 = corredor)
 function camaraDe(x, y) {
   return MAPA.camaras.findIndex(c => x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1);
@@ -216,6 +216,7 @@ function aoReviver() {
   if (window.bombas) { for (const b of bombas) volta('b', b); bombas.length = 0; }
   if (window.radios) { for (const r of radios) if (!r.morto) { r.dead = true; volta('r', r); } remove(radios); }
   if (window.chefeReviver) chefeReviver();          // chefe.js
+  if (window.bausReviver) bausReviver();            // baus.js: emboscada e mímicos
   sala.spawnT = 1;
 }
 
@@ -228,6 +229,7 @@ window.MAPA = MAPA;
 const MW = 22, MH = 16;                                // tamanho de cada quadra (células)
 
 function gerarSala(n) {
+  const segredo = window.planoSegredo ? planoSegredo(n) : null;   // baus.js: cor do diamante da porta secreta (ou null)
   let li; do { li = Math.floor(Math.random() * LOOKS.length); } while (li === lookAnterior);
   lookAnterior = li;
   window.ROOM_LOOK = Object.assign({}, LOOKS[li], { piso: pick(PISOS) });
@@ -237,7 +239,8 @@ function gerarSala(n) {
     const chefe = !!(window.CH_SALA && n === CH_SALA), mw = chefe ? 38 : MW, mh = chefe ? 25 : MH;
     const formas = chefe ? [[1, 2]] : n === 1 ? [[2, 1], [1, 2], [2, 2]] : n < 3 ? [[2, 2], [3, 2], [2, 2]] : [[2, 2], [3, 2], [2, 3], [3, 2]];
     const [mx, my] = pick(formas);
-    const cols = mx * mw + 2, rows = my * mh + 2;
+    const seg0 = segredo != null && tent < 60, OFF = seg0 ? 9 : 0;     // espaço em cima para a salinha da porta de diamante
+    const cols = mx * mw + 2, rows = my * mh + 2 + OFF;
     ROOM.x = 64; ROOM.y = 64; ROOM.w = cols * CEL; ROOM.h = rows * CEL;
     WORLD.w = ROOM.w + 128; WORLD.h = ROOM.h + 128;
     const sol = new Uint8Array(cols * rows).fill(1);
@@ -252,7 +255,7 @@ function gerarSala(n) {
     }
     const cams = quadras.map(q => {
       const w = chefe ? (q.j === 0 ? 32 : ri(10, 13)) : ri(10, MW - 5), h = chefe ? (q.j === 0 ? 18 : ri(6, 8)) : ri(7, MH - 6);
-      const c0 = 1 + q.i * mw + ri(2, mw - w - 3), r0 = 1 + q.j * mh + ri(3, mh - h - 3);
+      const c0 = 1 + q.i * mw + ri(2, mw - w - 3), r0 = 1 + OFF + q.j * mh + ri(3, mh - h - 3);
       return { i: q.i, j: q.j, c0, r0, c1: c0 + w, r1: r0 + h, viz: [] };
     });
     const achar = (i, j) => cams.find(c => c.i === i && c.j === j);
@@ -301,6 +304,29 @@ function gerarSala(n) {
     if (ec < 0) continue;
     DOOR.x = ROOM.x + (dc + 0.5) * CEL; DOOR.y = ROOM.y + sai.r0 * CEL;
     sala.entX = ROOM.x + (ec + 0.5) * CEL; sala.entY = ROOM.y + ent.r1 * CEL;
+    // porta de diamante: na parede de cima de uma câmara do alto (nem a da chegada, nem a da saída),
+    // um corredor curto sobe até uma salinha secreta, pequena e sem inimigos (baus.js põe o baú lá)
+    let seg = null;
+    if (seg0) {
+      const hosts = cams.filter(c => c.j === 0 && c !== ent && c !== sai).sort(() => Math.random() - .5);
+      for (const h of hosts) {
+        for (let t = 0; t < 12 && !seg; t++) {
+          const cc = ri(h.c0 + 1, h.c1 - 4);
+          let ok = true;
+          for (let c = cc - 1; c <= cc + 3 && ok; c++) for (let r = 1; r < h.r0; r++) if (!S(c, r)) { ok = false; break; }
+          if (!ok) continue;
+          const w = ri(8, 10), sr1 = h.r0 - 4, sr0 = sr1 - 5;
+          const sc0 = Math.max(2, Math.min(cols - w - 2, cc + 1 - Math.floor(w / 2) + ri(-2, 2)));
+          if (sc0 > cc || sc0 + w < cc + 3 || sr0 < 2) continue;
+          for (let c = sc0 - 1; c <= sc0 + w && ok; c++) for (let r = sr0 - 1; r <= sr1; r++) if (!S(c, r)) { ok = false; break; }
+          if (!ok) continue;
+          cava(sc0, sr0, sc0 + w, sr1); cava(cc, sr1 - 1, cc + 3, h.r0 + 1);
+          seg = { cc, hr0: h.r0, sc0, sr0, sc1: sc0 + w, sr1 };
+        }
+        if (seg) break;
+      }
+      if (!seg) continue;
+    }
 
     // paredes maciças viram obstáculos (retângulos juntados)
     obst = [];
@@ -325,6 +351,7 @@ function gerarSala(n) {
     for (const [c0, r0, c1, r1] of corredores) marca(reserva, c0 - 1, r0 - 1, c1 + 1, r1 + 1);
     marca(reserva, dc - 2, sai.r0, dc + 3, sai.r0 + 4);
     marca(reserva, ec - 2, ent.r1 - 4, ec + 3, ent.r1);
+    if (seg) marca(reserva, seg.cc - 2, seg.hr0, seg.cc + 5, seg.hr0 + 4);
     let pc = -1, pr = -1;
     if (n === 1) { pc = ri(ent.c0 + 2, ent.c1 - 3); pr = ri(ent.r0 + 1, Math.max(ent.r0 + 1, ent.r1 - 6)); marca(reserva, pc - 1, pr - 1, pc + 2, pr + 2); }
     const por = (c0, r0, c, r, tipo, h, fp) => {
@@ -367,9 +394,18 @@ function gerarSala(n) {
     if (d[celula(DOOR.x, DOOR.y + 48)] < 0) continue;
     if (n === 1 && d[pc + pr * cols] < 0) continue;
     if (alcanca < livres * 0.97) continue;
+    // a porta de diamante entra depois do teste (fechada, a salinha fica fora de alcance)
+    let segInfo = null;
+    if (seg) {
+      const px0 = ROOM.x + seg.cc * CEL, py1 = ROOM.y + seg.hr0 * CEL;
+      const porta = { x0: px0, y0: py1 - 3 * CEL, x1: px0 + 3 * CEL, y1: py1 + 4, tipo: 'portaD', h: 0, semImg: true };
+      obst.push(porta); montarGrade();
+      segInfo = Object.assign({}, seg, { cor: segredo, porta, x: px0 + 1.5 * CEL, y: py1, aberto: false, k: 0, nevoa: 1,
+        sala: { x0: ROOM.x + seg.sc0 * CEL, y0: ROOM.y + seg.sr0 * CEL, x1: ROOM.x + seg.sc1 * CEL, y1: ROOM.y + seg.sr1 * CEL } });
+    }
 
     // deu certo
-    Object.assign(MAPA, { ok: true, cols, rows, sol, ent: cams.indexOf(ent), sai: cams.indexOf(sai), arena: chefe ? cams.indexOf(sai) : -1,
+    Object.assign(MAPA, { ok: true, cols, rows, sol, ent: cams.indexOf(ent), sai: cams.indexOf(sai), arena: chefe ? cams.indexOf(sai) : -1, segredo: segInfo, semInimigos: -1,
       camaras: cams.map(c => ({ c0: c.c0, r0: c.r0, c1: c.c1, r1: c.r1, x0: ROOM.x + c.c0 * CEL, y0: ROOM.y + c.r0 * CEL, x1: ROOM.x + c.c1 * CEL, y1: ROOM.y + c.r1 * CEL })) });
     sala.inicio = { x: iniX, y: iniY };
     if (n === 1) { pickup.x = ROOM.x + (pc + 0.5) * CEL; pickup.y = ROOM.y + (pr + 0.5) * CEL + 10; }
@@ -380,6 +416,7 @@ function gerarSala(n) {
     if (window.sortearArmadilhas) sortearArmadilhas(n);   // armadilhas.js: espinhos e serras
     if (window.sortearItens) sortearItens(n);
     if (window.sortearDiamantes) sortearDiamantes(n);   // diamantes.js: os colecionáveis desta sala (se houver)
+    if (window.sortearBaus) sortearBaus(n);             // baus.js: baú, emboscada, mímico, salinha do diamante
     cam.snap = true;
     return;
   }
@@ -396,6 +433,7 @@ function sortearQuadros() {
       if (!(S(c - 1, cm.r0 - 1) && S(c, cm.r0 - 1) && S(c + 1, cm.r0 - 1) && S(c, cm.r0 - 2) && S(c, cm.r0 - 3))) continue;
       const x = ROOM.x + (c + 0.5) * CEL;
       if (Math.abs(x - DOOR.x) < DOOR.w / 2 + w / 2 + 14 && Math.abs(DOOR.y - cm.y0) < 4) continue;
+      if (MAPA.segredo && Math.abs(x - MAPA.segredo.x) < 48 + w / 2 + 16 && Math.abs(MAPA.segredo.y - cm.y0) < 4) continue;
       if (quadros.some(q => Math.abs(q.x - x) < (q.w + w) / 2 + 20 && q.y0 === cm.y0)) continue;
       quadros.push({ x, y: cm.y0 - 52, y0: cm.y0, w, h, oval: Math.random() < 0.5, tipo: ri(0, 2) }); k--;
     }
@@ -406,7 +444,8 @@ function sortearQuadros() {
 function montarMinimapa() {
   const s = 3, cv = document.createElement('canvas'); cv.width = MAPA.cols * s; cv.height = MAPA.rows * s;
   const m = cv.getContext('2d'); m.fillStyle = 'rgba(214,190,150,0.55)';
-  for (let r = 0; r < MAPA.rows; r++) for (let c = 0; c < MAPA.cols; c++) if (!MAPA.sol[r * MAPA.cols + c]) m.fillRect(c * s, r * s, s, s);
+  const sg = MAPA.segredo, oculto = (c, r) => sg && !sg.aberto && ((r <= sg.hr0 - 4 && c >= sg.sc0 - 1 && c <= sg.sc1) || (r < sg.hr0 && c >= sg.cc && c < sg.cc + 3));
+  for (let r = 0; r < MAPA.rows; r++) for (let c = 0; c < MAPA.cols; c++) if (!MAPA.sol[r * MAPA.cols + c] && !oculto(c, r)) m.fillRect(c * s, r * s, s, s);
   MAPA.mini = cv;
 }
 
@@ -415,7 +454,7 @@ function montarMinimapa() {
 // de profundidade, e cada fatia entra na ordem de profundidade junto com os personagens
 const CONT = '#0d0907';
 function prepararObstaculo(o) {
-  if (o.tipo === 'solido') return;                   // parede maciça da dungeon: vai pintada no chão (desenharMapa)
+  if (o.tipo === 'solido' || o.semImg) return;       // parede maciça da dungeon: vai pintada no chão (desenharMapa)
   const P = 8, fw = o.x1 - o.x0, fd = o.y1 - o.y0;
   const cv = document.createElement('canvas'); cv.width = fw + 2 * P; cv.height = fd + o.h + 2 * P;
   const f = cv.getContext('2d'); f.lineJoin = 'round';
@@ -558,7 +597,7 @@ function desenharChamas(o) {
 function drawObstacleShadows(f) {
   f.fillStyle = 'rgba(0,0,0,0.32)';
   for (const o of obst) {
-    if (o.tipo === 'solido') continue;
+    if (o.tipo === 'solido' || o.semImg) continue;
     if (o.tipo === 'parede') { f.fillRect(o.x0 - 4, o.y1, o.x1 - o.x0 + 14, 12); f.fillRect(o.x1, o.y0 + 6, 10, o.y1 - o.y0); continue; }
     f.beginPath(); f.ellipse((o.x0 + o.x1) / 2 + 4, o.y1 - 2, (o.x1 - o.x0) / 2 + 8, Math.max(7, (o.y1 - o.y0) / 2), 0, 0, 7); f.fill();
   }
@@ -656,7 +695,7 @@ function updateRooms(dt) {
   }
 
   // sala limpa? (todos que nasceram aqui morreram)
-  if (sala.saida === 'fechada' && sala.fila.length === 0 && sala.spawned > 0 && !vivos() && sala.kills >= sala.spawned) abrirPorta();
+  if (sala.saida === 'fechada' && !(window.CH_SALA && sala.n === CH_SALA) && sala.fila.length === 0 && sala.spawned > 0 && !vivos() && sala.kills >= sala.spawned) abrirPorta();
   // atravessou a porta aberta
   if (sala.saida === 'aberta' && sala.fase === 'jogo' && player.y < DOOR.y + 14 && player.y > DOOR.y - 40 && Math.abs(player.x - DOOR.x) < DOOR.w / 2 - 6) sala.fase = 'saindo';
 }
@@ -795,6 +834,7 @@ function drawMinimapa() {
   const aberta = sala.saida !== 'fechada';
   let [dx, dy] = P(DOOR.x, DOOR.y);
   g.fillStyle = aberta ? '#ffd36a' : '#6a5a40'; g.fillRect(dx - 4, dy - 2, 8, 5);
+  if (window.miniBaus) miniBaus(P);                  // baus.js: baús e porta de diamante
   for (const e of todosInimigos()) {
     if (isDown(e) || e.dead || e.morto) continue;
     const [ex, ey] = P(e.x, e.y); g.fillStyle = e.dorme ? '#8a3a30' : '#e04a3a'; g.fillRect(ex - 1.5, ey - 1.5, 3, 3);

@@ -1,5 +1,5 @@
 // DEADLY ROUTINE — mini-chefe: O MORCEGÃO (conceito desenhado em código; provisório até refazer no PixelLab).
-// Aparece sempre na sala 7, numa arena grande. Um morcego gigante de borracha, orelhudo, com luvas brancas
+// Aparece sempre na sala 10 (a última da fase), numa arena grande. Matar ele termina o jogo (tela de vitória). Um morcego gigante de borracha, orelhudo, com luvas brancas
 // nas asas e um sorriso de presas pingando ácido verde. Tem 2 barras de vida, uma sobre a outra.
 // Ataques:
 //   investida  — se encolhe, uma linha vermelha mostra o caminho, e ele se joga voando reto;
@@ -10,7 +10,7 @@
 // Tecla 7: vai direto para a sala do chefe (teste).
 'use strict';
 
-const CH_SALA = 7;
+const CH_SALA = 10;
 window.CH_SALA = CH_SALA;
 const CH_HP = 30;                         // cada barra
 const CHEFE = { ativo: false, feito: false, morto: false };
@@ -129,6 +129,7 @@ function updateChefe(dt) {
   // começa quando o jogador entra na arena
   if (!B.ativo && !B.feito && A && sala.n === CH_SALA && sala.fase === 'jogo' && camaraDe(player.x, player.y) === MAPA.arena && player.y < A.y1 - 40) { B.feito = true; spawnChefe(); }
   updateAcido(dt);
+  updateFim(dt);
   if (!B.ativo) return;
   B.t += dt; B.hitT = Math.max(0, B.hitT - dt); B.titulo = Math.max(0, B.titulo - dt);
   B.vis1 += (B.hp1 - B.vis1) * Math.min(1, dt * 3); B.vis2 += (B.hp2 - B.vis2) * Math.min(1, dt * 3);
@@ -246,6 +247,7 @@ function updateChefe(dt) {
       if (Math.random() < dt * 25) puffs.push({ x: B.x + (Math.random() - .5) * 120, y: B.y - B.z - 40 + (Math.random() - .5) * 80, vx: (Math.random() - .5) * 200, vy: -Math.random() * 150, t: 0, life: 0.4, star: Math.random() < 0.5, dust: true });
       if (B.t >= 2.2) {
         B.state = 'morto'; B.t = 0; B.rot = 0; shake = 30; sfx('pancada', 1);
+        FIM.espera = 3;                                             // daqui a pouco: tela de vitória
         manchaAcido(B.x, B.y, 120);
         for (let k = 0; k < 30; k++) { const a = Math.random() * 6.28; puffs.push({ x: B.x, y: B.y - 20, vx: Math.cos(a) * 300, vy: Math.sin(a) * 180, t: 0, life: 0.6, dust: true }); }
         popups.push({ x: B.x, y: B.y - 180, t: 0, text: 'O MORCEGÃO CAIU!', big: true });
@@ -450,6 +452,7 @@ function desenharMorcego(B) {
 // barras de vida (uma sobre a outra) e o cartão de apresentação
 function drawChefeHud() {
   const B = CHEFE;
+  if (FIM.on) drawFim();
   if (!B.ativo || B.state === 'morto') return;
   const w = 520, x = W / 2 - w / 2, y1 = H - 66, y2 = H - 44, h = 15;          // embaixo da tela
   g.save(); g.textAlign = 'center'; g.lineJoin = 'round';
@@ -476,6 +479,59 @@ function drawChefeHud() {
     g.restore();
   }
 }
+
+// ---------- fim de jogo: matou o Morcegão ----------
+const FIM = { on: false, t: 0, espera: -1, tempo: 0, kills: 0 };
+window.FIM = FIM;
+function updateFim(dt) {
+  if (FIM.espera > 0 && (FIM.espera -= dt) <= 0) {
+    Object.assign(FIM, { on: true, t: 0, tempo: window.DIAM ? DIAM.tempo || 0 : 0, kills: (window.DIAM ? DIAM.kills : 0) + sala.kills });
+    sfx('diamante'); sfx('porta-abrir');
+  }
+  if (FIM.on) FIM.t += dt;
+}
+function drawFim() {
+  const t = FIM.t, a = Math.min(1, t / 0.8);
+  g.save();
+  g.fillStyle = `rgba(8,5,3,${0.82 * a})`; g.fillRect(0, 0, W, H);
+  g.globalAlpha = a; g.textAlign = 'center'; g.lineJoin = 'round';
+  // raios girando atrás do título
+  g.save(); g.translate(W / 2, 200); g.rotate(t * 0.25);
+  for (let k = 0; k < 16; k++) { g.rotate(Math.PI / 8); g.fillStyle = k % 2 ? 'rgba(201,164,76,0.10)' : 'rgba(201,164,76,0.04)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-60, -520); g.lineTo(60, -520); g.closePath(); g.fill(); }
+  g.restore();
+  const pulo = Math.max(0, 1 - t / 0.6), esc = 1 + pulo * 0.6;
+  g.save(); g.translate(W / 2, 200); g.scale(esc, esc);
+  g.font = 'bold 92px Georgia'; g.lineWidth = 14; g.strokeStyle = '#0d0907'; g.strokeText('VOCÊ VENCEU!', 0, 0);
+  g.fillStyle = '#ffd36a'; g.fillText('VOCÊ VENCEU!', 0, 0);
+  g.restore();
+  g.font = 'bold 26px Georgia'; g.lineWidth = 6; g.strokeStyle = '#0d0907';
+  const sub = 'O MORCEGÃO caiu — fim da fase de teste';
+  g.strokeText(sub, W / 2, 252); g.fillStyle = '#f3e7c8'; g.fillText(sub, W / 2, 252);
+  // os 7 diamantes
+  const f = window.dadosFase ? dadosFase(0) : { diamantes: 7 }, n = f.diamantes, pegos = window.DIAM ? DIAM.pegos : new Set();
+  for (let k = 0; k < n; k++) {
+    const x = W / 2 + (k - (n - 1) / 2) * 70, y = 340 + Math.sin(t * 2 + k) * 4;
+    if (window.desenharDiamante) desenharDiamante(g, x, y, 1.6, pegos.has(k) ? DIAM_CORES[k].cor : null, pegos.has(k) ? Math.cos(t * 2 + k) : 1);
+  }
+  const mm = Math.floor(FIM.tempo / 60), ss = String(Math.floor(FIM.tempo % 60)).padStart(2, '0');
+  const linhas = [['DIAMANTES', pegos.size + ' / ' + n], ['INIMIGOS DERROTADOS', String(FIM.kills)], ['TEMPO', mm + ':' + ss]];
+  g.font = 'bold 28px Georgia';
+  linhas.forEach(([rot, val], i) => {
+    const y = 420 + i * 44;
+    g.textAlign = 'right'; g.strokeText(rot, W / 2 - 20, y); g.fillStyle = '#c9a44c'; g.fillText(rot, W / 2 - 20, y);
+    g.textAlign = 'left'; g.strokeText(val, W / 2 + 20, y); g.fillStyle = '#f3e7c8'; g.fillText(val, W / 2 + 20, y);
+  });
+  if (t > 1.2 && Math.sin(t * 5) > -0.3) {
+    g.textAlign = 'center'; g.font = 'bold 24px Georgia';
+    const txt = window.TOQUE && TOQUE.ativo ? 'toque na tela para jogar de novo' : 'clique ou aperte ENTER para jogar de novo';
+    g.strokeText(txt, W / 2, H - 70); g.fillStyle = '#ffd36a'; g.fillText(txt, W / 2, H - 70);
+  }
+  g.restore();
+}
+const jogarDeNovo = () => { if (FIM.on && FIM.t > 1.2) location.reload(); };
+addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE' || e.code === 'NumpadEnter') jogarDeNovo(); });
+addEventListener('pointerdown', jogarDeNovo);
+addEventListener('touchstart', jogarDeNovo);
 
 // tecla 7: pula para a sala do chefe (teste)
 addEventListener('keydown', e => {
