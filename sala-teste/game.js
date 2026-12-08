@@ -7,10 +7,10 @@ const W = 1280, H = 768;              // resolução lógica
 const ROOM = { x: 96, y: 150, w: W - 192, h: H - 210 }; // área andável (chão)
 const SPEED = 230;                    // px/s
 const WALK_FPS = 22;                  // 16 quadros por passada
-const AIM_FPS = 14;
-const SHOT_FPS = 40;
-const SHOT_TIME = 0.17;                // pose padrão: duração do coice do tiro
-const IDLE_FPS = 9;                    // respiração lenta (vai e volta, sem emenda)
+const AIM_FPS = 10;
+const SHOT_FPS = 36;                   // 8 quadros de coice ≈ 0,22 s
+const SHOT_FRAMES = 8;
+const IDLE_FPS = 9;                    // respiração lenta (loop fechado: 1º e último quadro iguais)
 const FIRE_CD = 0.2;                    // intervalo mínimo entre tiros
 const AIM_HOLD = 0.6;                   // depois de atirar, continua virado para a mira
 const ROLL_TIME = 0.56;                // 16 quadros da cambalhota
@@ -72,7 +72,7 @@ async function loadAll() {
     loadSet("gunWalk", anim("revolver/andar"), FRAMES),
     loadSet("aimIdle", still("mira/rotacoes"), 1),
     loadSet("aimLoop", anim("mira/parado"), FRAMES),
-    loadSet("shot", anim("mira/tiro"), FRAMES),
+    loadSet("shot", anim("mira/tiro"), SHOT_FRAMES),
     loadSet("reload", anim("revolver/recarregar"), FRAMES),
     loadSet("roll", anim("rolar"), FRAMES),
     loadSet("gunRoll", anim("revolver/rolar"), FRAMES),
@@ -84,7 +84,7 @@ async function loadAll() {
   ]);
   // Pose padrão de mira: a MESMA pose em todas as direções (oeste = leste espelhado).
   // Mirar e atirar usam ela; o tiro é o coice desenhado pelo jogo (recuo + achatamento + clarão).
-  if (A.aimStd) { STD = true; A.aimIdle = A.aimLoop = A.shot = A.aimStd; }
+  if (A.aimStd) { STD = true; A.aimIdle = A.aimStd; }
   // Sem os arquivos de mira, cai para a pose com revólver.
   A.aimIdle = A.aimIdle || A.gunIdle;
   A.aimLoop = A.aimLoop || A.aimIdle;
@@ -213,7 +213,7 @@ function update(dt) {
     else if (player.fireCd <= 0) {
       player.dir = player.aimDir; player.aimHold = AIM_HOLD; player.fireCd = FIRE_CD;
       if (moving) { fire(); }             // correndo: pernas seguem, o tiro sai na hora
-      else if (STD) { setState('shot'); fire(); player.shotFired = true; }
+      else if (STD) { player.state = 'shot'; player.t = 0; player.frame = 0; fire(); player.shotFired = true; }
       else {
         setState('shot');
         // começa um quadro antes do clarão para o tiro sair na hora do clique
@@ -233,8 +233,9 @@ function update(dt) {
   const wasMoving = player.state === 'walk' || player.state === 'runAim';
   if (moving && !wasMoving) player.walkT = 0;   // começa a passada do início
   if (player.state === 'shot' && STD) {
-    player.t += dt; player.frame = 0;
-    if (player.t >= SHOT_TIME) setState(aiming || player.aimHold > 0 ? 'aim' : 'idle');
+    // coice desenhado (8 quadros, começa e termina na pose de mira)
+    player.t += dt * SHOT_FPS; player.frame = Math.floor(player.t);
+    if (player.frame >= A.shot[DIRS[player.dir]].frames.length) setState(aiming || player.aimHold > 0 ? 'aim' : 'idle');
   } else if (player.state === 'shot') {
     player.t += dt * SHOT_FPS;
     player.frame = Math.floor(player.t);
@@ -330,7 +331,7 @@ function remove(arr) { for (let i = arr.length - 1; i >= 0; i--) if (arr[i].dead
 
 // boca do cano: ponto do clarão no sprite de tiro (sprites-data.js), ou estimativa pela mira
 function muzzle() {
-  const d = A.shot[DIRS[player.dir]];
+  const d = (A.aimStd || A.shot)[DIRS[player.dir]];   // boca do cano na pose padrão de mira
   if (d && d.fx != null) return { x: player.x - d.ax + d.fx, y: player.y - d.ay + d.fy };
   const a = player.aimAngle;
   return { x: player.x + Math.cos(a) * 62, y: player.y - 70 + Math.sin(a) * 62 };
@@ -417,7 +418,8 @@ function frameIndex(d) {
     const [s0, L] = d.loop; const i = Math.floor(player.walkT);
     return s0 + ((i % L) + L) % L;
   }
-  if (st === 'idle' || st === 'aim') return pingPong(player.t, n);
+  // loops fechados (1º e último quadro gerados iguais): toca sempre para frente, sem vai-e-volta
+  if (st === 'idle' || st === 'aim') return STD ? Math.floor(player.t) % n : pingPong(player.t, n);
   let i = Math.max(0, Math.min(n - 1, player.frame));
   if (st === 'shot' && d.tint.includes(i)) {
     // quadro pintado de laranja pelo clarão: usa o vizinho limpo (a luz é desenhada pelo jogo)
@@ -435,13 +437,9 @@ function drawPlayer() {
   // coice do revólver: empurra o corpo um pouco para trás da mira
   const rx = -Math.cos(player.aimAngle) * player.recoil * 6, ry = -Math.sin(player.aimAngle) * player.recoil * 4;
   const st = player.state;
-  if (STD && player.hasGun && (st === 'aim' || st === 'shot' || st === 'runAim')) {
-    // coice cartoon igual em todas as direções: estica de lado e achata um pouco, preso nos pés
-    const r = player.recoil, sx = 1 + 0.07 * r, sy = 1 - 0.06 * r;
-    g.save(); g.imageSmoothingEnabled = false;
-    g.translate(Math.round(player.x + rx), Math.round(player.y + ry)); g.scale(sx, sy);
-    g.drawImage(im, -d.ax, -d.ay); g.restore();
-  } else g.drawImage(im, Math.round(player.x - d.ax + rx), Math.round(player.y - d.ay + ry));
+  // parado o coice já está desenhado nos quadros do tiro; correndo, o empurrão leve faz o papel dele
+  const push = STD && st === 'shot' ? 0.3 : 1;
+  g.drawImage(im, Math.round(player.x - d.ax + rx * push), Math.round(player.y - d.ay + ry * push));
   if (debug) { g.strokeStyle = '#0f0'; g.strokeRect(Math.round(player.x - d.ax), Math.round(player.y - d.ay), im.width, im.height); g.fillStyle = '#f00'; g.fillRect(player.x - 2, player.y - 2, 4, 4); }
 }
 function drawPickup() {

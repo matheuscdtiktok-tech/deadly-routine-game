@@ -16,6 +16,14 @@ public static class Px {
   public static double Warm(byte[] a) { int n = 0, w = 0;
     for (int i = 0; i < a.Length; i += 4) { if (a[i+3] < 40) continue; n++; int B=a[i],G=a[i+1],R=a[i+2]; if (R > 150 && R - B > 90 && G > 70) w++; }
     return n == 0 ? 0 : w / (double)n; }
+  // linha mais baixa com pixel opaco (o chão do quadro)
+  public static int Bottom(string p) { var a = Load(p); int w; using (var b = new Bitmap(p)) w = b.Width; int h = a.Length / (w*4);
+    for (int y = h-1; y >= 0; y--) for (int x = 0; x < w; x++) if (a[y*w*4 + x*4 + 3] > 40) return y; return 0; }
+  // centro dos pés: meio das últimas 11 linhas com pixel opaco
+  public static double FeetX(string p) { var a = Load(p); int w; using (var b = new Bitmap(p)) w = b.Width; int h = a.Length / (w*4); int my = 0;
+    for (int y = h-1; y >= 0 && my == 0; y--) for (int x = 0; x < w; x++) if (a[y*w*4 + x*4 + 3] > 40) { my = y; break; }
+    int x0 = w, x1 = 0; for (int y = Math.Max(0, my-10); y <= my; y++) for (int x = 0; x < w; x++) if (a[y*w*4 + x*4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    return (x0 + x1) / 2.0; }
   // melhor trecho para repetir sem "pulo": devolve {inicio, tamanho}
   public static int[] BestLoop(string[] paths) {
     int N = paths.Length; var f = new byte[N][]; for (int i = 0; i < N; i++) f[i] = Load(paths[i]);
@@ -42,10 +50,13 @@ function Get-Bits($path) {
   $r = @{ w = $bmp.Width; h = $bmp.Height; stride = $data.Stride; b = $bytes }
   $bmp.UnlockBits($data); $bmp.Dispose(); return $r
 }
-function Get-Anchor($path) {
-  $p = Get-Bits $path; $minX = $p.w; $maxX = 0; $maxY = 0
+function Get-Anchor($path) {  # ponto dos pés: centro das últimas linhas (braço/arma esticados não puxam o corpo de lado)
+  $p = Get-Bits $path; $maxY = 0
   for ($y = 0; $y -lt $p.h; $y++) { $row = $y * $p.stride
-    for ($x = 0; $x -lt $p.w; $x++) { if ($p.b[$row + $x * 4 + 3] -gt 40) { if ($x -lt $minX) { $minX = $x }; if ($x -gt $maxX) { $maxX = $x }; $maxY = $y } } }
+    for ($x = 0; $x -lt $p.w; $x++) { if ($p.b[$row + $x * 4 + 3] -gt 40) { $maxY = $y; break } } }
+  $minX = $p.w; $maxX = 0
+  for ($y = [math]::Max(0, $maxY - 10); $y -le $maxY; $y++) { $row = $y * $p.stride
+    for ($x = 0; $x -lt $p.w; $x++) { if ($p.b[$row + $x * 4 + 3] -gt 40) { if ($x -lt $minX) { $minX = $x }; if ($x -gt $maxX) { $maxX = $x } } } }
   return @{ ax = ($minX + $maxX) / 2; ay = $maxY }
 }
 function Get-Fire($path) {  # pixels "fogo" (B,G,R,A na memória): quantidade e centro
@@ -90,34 +101,18 @@ foreach ($k in $sets.Keys) {
   $o = [ordered]@{}
   foreach ($d in $dirs) {
     $f = Join-Path $base ($sets[$k] -replace '\{d\}', $d)
-    if (Test-Path $f) { $a = Get-Anchor $f; $o[$d] = [ordered]@{ ax = $a.ax; ay = $a.ay } }
+    if (Test-Path $f) { $a = Get-Anchor $f; $ay = $a.ay
+      # animação: o chão é o ponto mais baixo entre todos os quadros (no quadro 0 ele pode estar no ar, correndo)
+      if ($f.EndsWith('0.png') -and (Split-Path $f -Leaf) -eq '0.png') { $dirF = Split-Path $f -Parent
+        $sx = 0.0; $nx = 0
+        for ($i = 0; $i -lt 16; $i++) { $fi = Join-Path $dirF ([string]$i + '.png'); if (Test-Path $fi) { $ay = [math]::Max($ay, [Px]::Bottom($fi)); $sx += [Px]::FeetX($fi); $nx++ } }
+        $a.ax = [math]::Round($sx / $nx * 2) / 2 }
+      $o[$d] = [ordered]@{ ax = $a.ax; ay = $ay } }
   }
   $out[$k] = $o
 }
-foreach ($d in $dirs) {
-  $best = 0; $bestF = @{ n = -1 }
-  for ($i = 0; $i -lt 16; $i++) { $f = Join-Path $base "mira/tiro/$d/$i.png"; if (Test-Path $f) { $r = Get-Fire $f; if ($r.n -gt $bestF.n) { $bestF = $r; $best = $i } } }
-  if (-not $out.shot.Contains($d)) { continue }
-  $out.shot[$d].flash = $best
-  # ponto do clarão (boca do cano) no quadro do tiro, para a luz e a bala saírem dali
-  # (só os pixels de fogo que não existem no quadro de descanso: tira a chama da vela da cabeça)
-  $m = Get-FireDiff (Join-Path $base "mira/tiro/$d/$best.png") (Join-Path $base "mira/parado/$d/0.png") ([array]::IndexOf($dirs, $d) * [math]::PI / 8)
-  if ($m.n -gt 3) { $out.shot[$d].fx = $m.x; $out.shot[$d].fy = $m.y }
-  if ($fixo.Contains($d)) { $out.shot[$d].fx = $fixo[$d][0]; $out.shot[$d].fy = $fixo[$d][1] }
-}
-# --- loops sem "pulo": trecho de quadros que emenda o fim no começo ---
-$loopSets = [ordered]@{ walk = 'andar'; gunWalk = 'revolver/andar'; runAim = 'mira/correr' }
-foreach ($k in $loopSets.Keys) { if (-not $out.Contains($k)) { continue }
-  foreach ($d in @($out[$k].Keys)) {
-    $paths = 0..15 | ForEach-Object { Join-Path $base "$($loopSets[$k])/$d/$_.png" }
-    if (@($paths | Where-Object { -not (Test-Path $_) }).Count) { continue }
-    $out[$k][$d].loop = [Px]::BestLoop([string[]]$paths)
-  } }
-# --- quadros do tiro tingidos de laranja pelo clarão (o jogo pula esses e usa a luz desenhada) ---
-foreach ($d in $dirs) { if (-not $out.shot.Contains($d)) { continue }
-  $base0 = [Px]::Warm([Px]::Load((Join-Path $base "mira/parado/$d/0.png")))
-  $t = @(); for ($i = 0; $i -lt 16; $i++) { if ([Px]::Warm([Px]::Load((Join-Path $base "mira/tiro/$d/$i.png"))) -gt $base0 + 0.2) { $t += $i } }
-  $out.shot[$d].tint = $t }
+# Todas as animações em loop (andar, parado, mirar, correr atirando) são geradas com o 1º e o último quadro
+# iguais, então o loop já fecha sem emenda: não precisa mais procurar trecho nem pular quadros do tiro.
 # --- pose padrão de mira (mira/padrao): mesma pose nas 16 direções, lado oeste espelhado do leste ---
 # boca do cano = pixel opaco mais longe do peito dentro de um cone estreito na direção da mira
 $std = [ordered]@{}
