@@ -52,6 +52,7 @@ const GR_SONS = {
   risada: [['risada1', 2.45], ['risada2', 1.88]],
   morte:  [['morte1', 1.83], ['morte2', 2.19]],          // morte com a cabeça estourando
   fala:   [['fala1', 0.73], ['fala2', 1.69]],            // falas: só quando o braço é arrancado
+  dano:   [['dano1', 0.5], ['dano2', 0.5], ['dano3', 0.5]],   // "a!" quando leva tiro e não morre
 };
 const grSom = {}, grUltimo = {};
 for (const [k, lista] of Object.entries(GR_SONS))
@@ -231,6 +232,7 @@ function updateEnemies(dt) {
         const a = Math.atan2(b.vy, b.vx); e.kx += Math.cos(a) * 140; e.ky += Math.sin(a) * 90;
         for (let k = 0; k < 6; k++) { const d = newDrop(b.x, e.y, a + (Math.random() - .5) * 1.2, 80 + Math.random() * 160, 60 + Math.random() * 120, 2 + Math.random() * 4); d.z = e.y - b.y; inkDrops.push(d); }
         if (e.hp <= 0) killGrinner(e, a, b.y < e.y - 105);
+        else grPlay('dano', e, 1);
         break;
       }
     }
