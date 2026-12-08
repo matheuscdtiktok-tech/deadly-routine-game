@@ -44,6 +44,31 @@ async function loadEnemies() {
 
 addEventListener('keydown', e => { if ((e.code === 'Digit0' || e.code === 'Numpad0') && !e.repeat) spawnGrinner(); });
 
+// ---------- sons (matheus/sons/grinner) ----------
+// <audio> comum: funciona até abrindo o index.html direto pelo JOGAR.bat (sem servidor).
+// len = onde o som de fato termina (os arquivos têm silêncio no fim): a risada dura o mesmo que o som.
+const GR_SONS = {
+  tiro:   [['tiro1', 1.32], ['tiro2', 1.69]],
+  risada: [['risada1', 2.56], ['risada2', 2.79], ['risada3', 2.64]],
+  morte:  [['morte1', 1.83], ['morte2', 2.19]],          // morte com a cabeça estourando
+  fala:   [['fala1', 0.73], ['fala2', 1.69]],            // falas: só quando o braço é arrancado
+};
+const grSom = {}, grUltimo = {};
+for (const [k, lista] of Object.entries(GR_SONS))
+  grSom[k] = lista.map(([n, len]) => { const a = new Audio('../sons/grinner/' + n + '.mp3'); a.preload = 'auto'; return { a, len }; });
+// toca uma variação (nunca a mesma duas vezes seguidas); mais baixo quanto mais longe do jogador. Devolve a duração.
+function grPlay(kind, e, vol = 0.9) {
+  const lista = grSom[kind]; if (!lista || !lista.length) return 0;
+  let i = Math.floor(Math.random() * lista.length);
+  if (lista.length > 1 && i === grUltimo[kind]) i = (i + 1) % lista.length;
+  grUltimo[kind] = i;
+  const s = lista[i], a = s.a.cloneNode();
+  const dist = e ? Math.hypot(e.x - player.x, e.y - player.y) : 0;
+  a.volume = Math.max(0.25, Math.min(1, vol * (1.15 - dist / 1100)));
+  a.play().catch(() => {});
+  return s.len;
+}
+
 function spawnGrinner() {
   if (!G.ok) { popups.push({ x: player.x, y: player.y - 170, t: 0, text: 'sprites do Grinner não carregaram' }); return; }
   let x, y, tries = 0;
@@ -110,6 +135,7 @@ function killGrinner(e, a, headshot) {
     }
     inkSplat(e.x + Math.cos(a) * 24, e.y + Math.sin(a) * 12, 40);
     popups.push({ x: e.x, y: e.y - 220, t: 0, text: 'SPLASH!', big: true });
+    grPlay('morte', e, 1);
   } else {
     // B: o braço sai voando no quadro em que o sprite o arranca (ver launchArm)
     e.killA = a; e.armOut = false; e.leakX = 0; e.leakR = 10;
@@ -128,6 +154,7 @@ function launchArm(e) {
   for (let k = 0; k < 24; k++) { const d = newDrop(sx, e.y, fa + (Math.random() - .5) * 1.2, 80 + Math.random() * 260, 120 + Math.random() * 200, 3 + Math.random() * 6); d.z = 115; inkDrops.push(d); }
   e.leakX = sx - e.x; e.leakR = 10;
   popups.push({ x: e.x, y: e.y - 220, t: 0, text: 'RIIP!', big: true });
+  grPlay('fala', e, 1);
 }
 
 // ---------- atualização ----------
@@ -153,9 +180,9 @@ function updateEnemies(dt) {
       const f = Math.floor(e.t * GR_SHOOT_FPS);
       if (f < GR_SHOOT_FIRE - 2) e.dir = stickyDir(e.dir, dx, dy);   // ainda acompanha enquanto saca
       if (!e.fired && f >= GR_SHOOT_FIRE) { e.fired = true; grinnerFire(e); }
-      if (f >= 16) { e.state = 'laugh'; e.t = 0; popups.push({ x: e.x, y: e.y - 220, t: 0, text: 'HA HA HA!', big: true }); }
+      if (f >= 16) { e.state = 'laugh'; e.t = 0; e.laughLen = Math.max(16 / GR_LAUGH_FPS, grPlay('risada', e)); popups.push({ x: e.x, y: e.y - 220, t: 0, text: 'HA HA HA!', big: true }); }
     } else if (e.state === 'laugh') {
-      if (Math.floor(e.t * GR_LAUGH_FPS) >= 16) { e.state = 'walk'; e.t = 0; e.shootCd = 2.8 + Math.random() * 2.5; }
+      if (e.t >= (e.laughLen || 16 / GR_LAUGH_FPS)) { e.state = 'walk'; e.t = 0; e.shootCd = 2.8 + Math.random() * 2.5; }
     } else if (e.state === 'melee') {
       const f = Math.floor(e.t * GR_MELEE_FPS);
       if (!e.hitDone && f >= GR_MELEE_HIT) {
@@ -248,6 +275,7 @@ function updateEnemies(dt) {
 }
 
 function grinnerFire(e) {
+  grPlay('tiro', e);
   const fv = faceVec(e);
   const mx = e.x + fv.x * 64, my = e.y - 100 + fv.y * 22;          // mão com a pistola
   const a = Math.atan2(player.y - 60 - my, player.x - mx) + (Math.random() - .5) * 0.08;

@@ -21,7 +21,8 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - **The Grinner**: alto e magro, de fraque, gravata-borboleta vermelha e um sorriso que nunca sai do rosto. Anda devagar até você; de vez em quando saca uma pistola, dispara uma bala de tinta e cai na gargalhada. Se você chegar perto demais, golpeia com os braços. Aparece quando você pega o revólver, e a **tecla 0** chama outro. Morre com 6 tiros, de um de dois jeitos:
   - a cabeça estoura em tinta para todo lado, o corpo cai e dá vários espasmos (tiro na cabeça sempre dá essa);
   - um braço é arrancado e sai voando pela sala, o corpo cai vazando uma poça de tinta e dá espasmos leves.
-  A rolada atravessa as balas dele. (O antigo Sorridente continua em `inimigos/sorridente` e `sala-teste/inimigo.js`, fora do jogo.)
+  A rolada atravessa as balas dele.
+  Sons em `sons/grinner/`: `tiro1-2` no disparo, `risada1-3` na gargalhada (a animação da risada dura o som inteiro), `morte1-2` na morte da cabeça e `fala1-2` só na morte do braço, no quadro em que ele é arrancado. (O antigo Sorridente continua em `inimigos/sorridente` e `sala-teste/inimigo.js`, fora do jogo.)
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
 
 ## Pastas
