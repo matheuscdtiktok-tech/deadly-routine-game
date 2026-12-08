@@ -28,7 +28,17 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 
 ## Salas
 
-Quando todos os Grinners da sala morrem, a porta do fundo se abre (rangendo, com luz vazando no chão). Entre por ela: a tela escurece e você chega na sala seguinte pela porta de baixo, que bate atrás de você, e os Grinners aparecem — 2 na sala 2, 3 na sala 3, e assim por diante (no máximo 5). Cada sala tem outras cores. Se você morrer, os Grinners que faltavam matar voltam e a porta continua fechada. Código em `sala-teste/salas.js`.
+Toda sala é sorteada na hora, inclusive a primeira, então cada jogada é diferente:
+- **tamanho:** de 18×11 a 34×17 células de 32 px;
+- **visual:** cores (6 paletas, nunca a mesma da sala anterior), piso (tábuas, ladrilho xadrez ou pedra) e quadros de retratos sorridentes na parede;
+- **paredes:** cantos fechados (salas em L ou T) e paredes internas, presas na lateral ou soltas no meio;
+- **obstáculos:** cada sala tem um tema (depósito, cemitério ou salão), com caixas, barris, caixões, fileiras de lápides, pilares e candelabros acesos;
+- **portas:** a de entrada e a de saída ficam em lugares diferentes;
+- **inimigos:** a quantidade de Grinners cresce com o número da sala e é limitada pelo tamanho dela (até 8). Na sala 1, 1 ou 2 aparecem quando você pega o revólver.
+
+O gerador sempre confere se dá para andar da entrada até a saída e por quase toda a sala; se não der, sorteia de novo. Obstáculos bloqueiam o jogador, os Grinners e as balas (as suas e as deles). Os Grinners contornam as paredes por uma grade de caminhos e só atiram quando enxergam você.
+
+Quando todos os Grinners da sala morrem, a porta do fundo se abre (rangendo, com luz vazando no chão). Entre por ela: a tela escurece e você chega na sala seguinte pela porta de baixo, que bate atrás de você. Se você morrer, os Grinners que faltavam matar voltam e a porta continua fechada. Código em `sala-teste/salas.js`.
 
 ## Sons do revólver
 

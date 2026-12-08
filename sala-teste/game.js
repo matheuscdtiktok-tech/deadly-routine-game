@@ -229,6 +229,7 @@ function update(dt) {
   if (Math.abs(player.vx) < 1) player.vx = 0; if (Math.abs(player.vy) < 1) player.vy = 0;
   player.x = Math.max(ROOM.x + 28, Math.min(ROOM.x + ROOM.w - 28, player.x + player.vx * dt));
   player.y = Math.max(window.roomMinY ? roomMinY(player.x) : ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.vy * dt));
+  if (window.empurrar) empurrar(player);   // obstáculos da sala
 
   // --- disparo ---
   if (wantShot) {
@@ -306,6 +307,7 @@ function updateRoll(dt) {
   const step = (s - player.rollPrev) * ROLL_DIST; player.rollPrev = s;
   player.x = Math.max(ROOM.x + 28, Math.min(ROOM.x + ROOM.w - 28, player.x + player.rollDx * step));
   player.y = Math.max(window.roomMinY ? roomMinY(player.x) : ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.rollDy * step));
+  if (window.empurrar) empurrar(player);
   player.frame = Math.min(FRAMES - 1, Math.floor(u * FRAMES));
   player.invuln = u > 0.1 && u < 0.8;     // janela de invencibilidade (para os inimigos)
   if (Math.random() < 0.5 && u > 0.15 && u < 0.85) dust(player.x, player.y, 1);
@@ -334,9 +336,9 @@ function updateWorld(dt) {
   for (const b of bullets) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt;
     b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 6) b.trail.shift();
-    if (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30) {
-      b.dead = true;
-      for (let i = 0; i < 6; i++) puffs.push({ x: Math.max(40, Math.min(W - 40, b.x)), y: Math.max(70, Math.min(H - 30, b.y)), vx: (Math.random() - .5) * 160, vy: (Math.random() - .5) * 160, t: 0, life: 0.35 });
+    if (window.balaBateu ? balaBateu(b, dt) : (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30)) {
+      b.dead = true;   // parede, obstáculo ou fora da sala
+      for (let i = 0; i < 6; i++) puffs.push({ x: Math.max(40, Math.min(W - 40, b.x)), y: Math.max(20, Math.min(H - 30, b.y)), vx: (Math.random() - .5) * 160, vy: (Math.random() - .5) * 160, t: 0, life: 0.35 });
     }
   }
   remove(bullets);
@@ -370,7 +372,7 @@ function fire() {
   // a bala sai do cano em direção ao cursor
   let a = player.aimAngle;
   if (Math.hypot(mouse.x - m.x, mouse.y - m.y) > 40) a = Math.atan2(mouse.y - m.y, mouse.x - m.x);
-  bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED, t: 0, trail: [] });
+  bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED, t: 0, trail: [], h: player.y - m.y });   // h: altura do voo (para bater nos obstáculos)
   for (let i = 0; i < 5; i++) puffs.push({ x: m.x, y: m.y, vx: Math.cos(a + (Math.random() - .5)) * 140, vy: Math.sin(a + (Math.random() - .5)) * 140, t: 0, life: 0.25 });
   // clarão de luz: ilumina o personagem, o chão e as paredes por um instante
   flashes.push({ x: m.x, y: m.y, a, t: 0, life: 0.16, seed: Math.random() * 6.28 });
@@ -395,12 +397,15 @@ function buildRoom() {
   const L = window.ROOM_LOOK || { wall: '#3a2a1f', stripe: '#2b1e16', base: '#5a4330', floor: [122, 96, 70], seam: '#3d2c20' };
   f.fillStyle = '#1a120c'; f.fillRect(0, 0, W, H);
   // parede do fundo (lambri)
-  f.fillStyle = L.wall; f.fillRect(ROOM.x - 30, 40, ROOM.w + 60, ROOM.y - 40);
+  const wt = ROOM.y - 110;               // topo da parede do fundo
+  f.fillStyle = L.wall; f.fillRect(ROOM.x - 30, wt, ROOM.w + 60, ROOM.y - wt);
   f.fillStyle = L.stripe;
-  for (let x = ROOM.x - 30; x < ROOM.x + ROOM.w + 30; x += 64) f.fillRect(x, 60, 6, ROOM.y - 70);
+  for (let x = ROOM.x - 30; x < ROOM.x + ROOM.w + 30; x += 64) f.fillRect(x, wt + 20, 6, ROOM.y - wt - 30);
+  if (window.drawBackWallDeco) drawBackWallDeco(f);
   f.fillStyle = L.base; f.fillRect(ROOM.x - 30, ROOM.y - 22, ROOM.w + 60, 10);
-  // chão de tábuas
-  for (let y = ROOM.y; y < ROOM.y + ROOM.h; y += 32) {
+  // chão: tábuas, ladrilho xadrez ou pedra (sorteado por sala)
+  if (L.piso === 'xadrez' || L.piso === 'pedra') drawTileFloor(f, L);
+  else for (let y = ROOM.y; y < ROOM.y + ROOM.h; y += 32) {
     const off = ((y - ROOM.y) / 32) % 2 ? 0 : 90;
     for (let x = ROOM.x - off; x < ROOM.x + ROOM.w; x += 180) {
       const shade = 0.85 + ((x * 13 + y * 7) % 17) / 100;
@@ -413,11 +418,28 @@ function buildRoom() {
   // bordas grossas pretas (estilo cartoon)
   f.lineWidth = 8; f.strokeStyle = '#0d0907';
   f.strokeRect(ROOM.x - 4, ROOM.y - 4, ROOM.w + 8, ROOM.h + 8);
-  f.strokeRect(ROOM.x - 34, 36, ROOM.w + 68, ROOM.y - 32);
+  f.strokeRect(ROOM.x - 34, wt - 4, ROOM.w + 68, ROOM.y - wt + 8);
+  if (window.drawObstacleShadows) drawObstacleShadows(f);
   // vinheta
-  const vg = f.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 760);
+  const vcx = ROOM.x + ROOM.w / 2, vcy = ROOM.y + ROOM.h / 2;
+  const vg = f.createRadialGradient(vcx, vcy, 200, vcx, vcy, 760);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,2,0.75)');
   f.fillStyle = vg; f.fillRect(0, 0, W, H);
+}
+
+// piso de ladrilhos (xadrez) ou de pedras irregulares
+function drawTileFloor(f, L) {
+  const c = L.floor, xad = L.piso === 'xadrez', T = xad ? 48 : 64;
+  for (let y = ROOM.y, r = 0; y < ROOM.y + ROOM.h; y += xad ? T : 32, r++) {
+    const off = xad ? 0 : (r % 2) * 32;
+    for (let x = ROOM.x - off, k = 0; x < ROOM.x + ROOM.w; x += T, k++) {
+      const x0 = Math.max(ROOM.x, x), x1 = Math.min(ROOM.x + ROOM.w, x + T), y1 = Math.min(ROOM.y + ROOM.h, y + (xad ? T : 32));
+      const s = xad ? ((r + k) % 2 ? 0.62 : 1.02) : 0.78 + ((x * 7 + y * 13) % 23) / 100;
+      f.fillStyle = `rgb(${Math.round(c[0] * s)},${Math.round(c[1] * s)},${Math.round(c[2] * s * (xad ? 0.98 : 1.04))})`;
+      f.fillRect(x0, y, x1 - x0, y1 - y);
+      f.fillStyle = L.seam; f.fillRect(x0, y1 - 2, x1 - x0, 2); f.fillRect(x1 - 2, y, 2, y1 - y);
+    }
+  }
 }
 
 function currentAnim() {
@@ -544,6 +566,7 @@ function draw() {
   // ordena por y: ícone e jogador
   const items = [{ y: pickup.y, f: drawPickup }, { y: player.y, f: drawPlayer }];
   if (window.enemyDrawItems) items.push(...enemyDrawItems());
+  if (window.obstacleDrawItems) items.push(...obstacleDrawItems());   // salas.js: caixas, paredes, lápides…
   items.sort((a, b) => a.y - b.y);
   drawCasings();
   for (const it of items) it.f();

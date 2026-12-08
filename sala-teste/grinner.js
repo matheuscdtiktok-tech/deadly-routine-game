@@ -73,7 +73,8 @@ function grPlay(kind, e, vol = 0.9) {
 function spawnGrinner() {
   if (!G.ok) { popups.push({ x: player.x, y: player.y - 170, t: 0, text: 'sprites do Grinner não carregaram' }); return; }
   let x, y, tries = 0;
-  do { x = ROOM.x + 70 + Math.random() * (ROOM.w - 140); y = ROOM.y + 50 + Math.random() * (ROOM.h - 90); tries++; }
+  if (window.lugarLivre) ({ x, y } = lugarLivre(320));   // salas.js: chão livre, alcançável e longe do jogador
+  else do { x = ROOM.x + 70 + Math.random() * (ROOM.w - 140); y = ROOM.y + 50 + Math.random() * (ROOM.h - 90); tries++; }
   while (Math.hypot(x - player.x, y - player.y) < 340 && tries < 40);
   grinners.push({ x, y, dir: dirIndex(player.x - x, player.y - y), state: 'spawn', t: 0, hp: GR_HP, hitT: 0, kx: 0, ky: 0,
     shootCd: 1.5 + Math.random() * 1.5, meleeCd: 0.5, fired: false, hitDone: false, twitching: false, twitchWait: 1, leakT: 0 });
@@ -111,7 +112,8 @@ function hurtPlayer(from, dmg) {
   if (player.hp <= 0) {
     popups.push({ x: player.x, y: player.y - 180, t: 0, text: 'APAGOU A VELA…', big: true });
     setTimeout(() => {          // volta com vida cheia; os Grinners vivos somem
-      player.hp = PLAYER_HP; player.x = W / 2; player.y = ROOM.y + ROOM.h - 90; player.hurtT = 1.5;
+      const p0 = window.pontoInicial ? pontoInicial() : { x: W / 2, y: ROOM.y + ROOM.h - 90 };
+      player.hp = PLAYER_HP; player.x = p0.x; player.y = p0.y; player.hurtT = 1.5;
       for (const e of grinners) if (!isDown(e)) e.dead = true;
       remove(grinners); enemyBullets.length = 0;
     }, 1200);
@@ -163,7 +165,7 @@ function updateEnemies(dt) {
   if (!G.ok) return;
   player.hurtT = Math.max(0, (player.hurtT || 0) - dt);
   // pegou o revólver: o Grinner aparece (uma vez, logo depois de pegar)
-  if (pickup.taken && !G.pickupSpawned) { G.pickupSpawned = true; setTimeout(spawnGrinner, 600); }
+  if (pickup.taken && !G.pickupSpawned) { G.pickupSpawned = true; setTimeout(() => window.inimigosIniciais ? inimigosIniciais() : spawnGrinner(), 600); }
 
   for (const e of grinners) {
     e.t += dt; e.hitT = Math.max(0, e.hitT - dt);
@@ -175,8 +177,8 @@ function updateEnemies(dt) {
       e.dir = stickyDir(e.dir, dx, dy);
       e.shootCd -= dt; e.meleeCd = Math.max(0, e.meleeCd - dt);
       if (alive && dist < GR_MELEE_RANGE && e.meleeCd <= 0) { e.state = 'melee'; e.t = 0; e.hitDone = false; }
-      else if (alive && e.shootCd <= 0 && dist > 170 && dist < 760) { e.state = 'shoot'; e.t = 0; e.fired = false; e.dir = dirIndex(dx, dy); }
-      else if (dist > 70) { e.x += dx / dist * GR_SPEED * dt; e.y += dy / dist * GR_SPEED * dt; }
+      else if (alive && e.shootCd <= 0 && dist > 170 && dist < 760 && (!window.linhaLivre || linhaLivre(e.x, e.y, player.x, player.y, 6))) { e.state = 'shoot'; e.t = 0; e.fired = false; e.dir = dirIndex(dx, dy); }
+      else if (dist > 70) { const v = window.rumo ? rumo(e) : { x: dx / dist, y: dy / dist }; e.x += v.x * GR_SPEED * dt; e.y += v.y * GR_SPEED * dt; }
     } else if (e.state === 'shoot') {
       const f = Math.floor(e.t * GR_SHOOT_FPS);
       if (f < GR_SHOOT_FIRE - 2) e.dir = stickyDir(e.dir, dx, dy);   // ainda acompanha enquanto saca
@@ -214,13 +216,14 @@ function updateEnemies(dt) {
     if (!isDown(e)) {
       e.x = Math.max(ROOM.x + 30, Math.min(ROOM.x + ROOM.w - 30, e.x));
       e.y = Math.max(ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, e.y));
+      if (window.empurrar) empurrar(e, 14, 8);
     }
   }
   // não se amontoam
   for (let i = 0; i < grinners.length; i++) for (let j = i + 1; j < grinners.length; j++) {
     const a = grinners[i], b = grinners[j]; if (isDown(a) || isDown(b)) continue;
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-    if (d < 60) { const p = (60 - d) / 2; a.x -= dx / d * p; a.y -= dy / d * p; b.x += dx / d * p; b.y += dy / d * p; }
+    if (d < 60) { const p = (60 - d) / 2; a.x -= dx / d * p; a.y -= dy / d * p; b.x += dx / d * p; b.y += dy / d * p; if (window.empurrar) { empurrar(a, 14, 8); empurrar(b, 14, 8); } }
   }
   // balas do jogador no Grinner
   for (const b of bullets) {
@@ -242,7 +245,7 @@ function updateEnemies(dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt;
     b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 7) b.trail.shift();
     if (Math.hypot(b.x - player.x, b.y - (player.y - 60)) < 26 && !player.invuln && player.hurtT <= 0 && player.hp > 0) { b.dead = true; hurtPlayer(b, 1); }
-    if (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30 || b.t > 4) {
+    if ((window.balaBateu ? balaBateu(b, dt) : (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30)) || b.t > 4) {
       b.dead = true; inkSplat(Math.max(ROOM.x, Math.min(ROOM.x + ROOM.w, b.x)), Math.max(ROOM.y, Math.min(ROOM.y + ROOM.h, b.y)), 7);
     }
   }
@@ -281,7 +284,9 @@ function grinnerFire(e) {
   const fv = faceVec(e);
   const mx = e.x + fv.x * 64, my = e.y - 100 + fv.y * 22;          // mão com a pistola
   const a = Math.atan2(player.y - 60 - my, player.x - mx) + (Math.random() - .5) * 0.08;
-  enemyBullets.push({ x: mx, y: my, vx: Math.cos(a) * GR_BULLET_SPEED, vy: Math.sin(a) * GR_BULLET_SPEED, t: 0, trail: [] });
+  // h: altura do voo; desce da mão (≈100) até o peito do jogador (60) ao longo do caminho
+  const h0 = e.y - my, alvo = Math.hypot(player.x - mx, player.y - 60 - my) || 1;
+  enemyBullets.push({ x: mx, y: my, vx: Math.cos(a) * GR_BULLET_SPEED, vy: Math.sin(a) * GR_BULLET_SPEED, t: 0, trail: [], h: h0, dh: (60 - h0) / alvo });
   flashes.push({ x: mx, y: my, a, t: 0, life: 0.12, seed: Math.random() * 6.28 });
   for (let i = 0; i < 4; i++) puffs.push({ x: mx, y: my, vx: Math.cos(a + (Math.random() - .5)) * 120, vy: Math.sin(a + (Math.random() - .5)) * 120, t: 0, life: 0.25 });
   shake = Math.max(shake, 3);
