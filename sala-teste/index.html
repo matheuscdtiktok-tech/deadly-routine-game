@@ -2,9 +2,14 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="screen-orientation" content="landscape">
 <title>DEADLY ROUTINE — sala de teste</title>
 <style>
-  html, body { margin:0; height:100%; background:#1a120c; overflow:hidden; }
+  html, body { margin:0; height:100%; background:#1a120c; overflow:hidden; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  body.toque #hud { display:none; }
   canvas { display:block; margin:0 auto; image-rendering: pixelated; cursor: none; }
   #hud { position:fixed; left:12px; bottom:10px; color:#e8dcc0; font: 14px Georgia, serif; text-shadow: 1px 1px 0 #000; pointer-events:none; }
   #load { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:#e8dcc0; font: 22px Georgia, serif; background:#1a120c; }
@@ -12,7 +17,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud">WASD andar · pegue o revólver · botão DIREITO mira · botão ESQUERDO atira (dá para correr atirando) · R recarrega · SHIFT rola · F3 debug</div>
+<div id="hud">WASD andar · pegue o revólver · botão DIREITO mira · botão ESQUERDO atira (dá para correr atirando) · R recarrega · SHIFT rola · Q granada · F3 debug</div>
 <div id="load">carregando…</div>
 <script src="sprites-data.js"></script>
 <script src="folhas.js"></script>
@@ -21,6 +26,8 @@
 <script src="grinner.js"></script>
 <script src="bomba.js"></script>
 <script src="itens.js"></script>
+<script src="radio.js"></script>
 <script src="salas.js"></script>
+<script src="toque.js"></script>
 </body>
 </html>

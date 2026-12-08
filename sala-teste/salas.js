@@ -1,17 +1,17 @@
-// DEADLY ROUTINE — salas e portas.
-// Cada sala é sorteada na hora: tamanho, cores, piso, paredes internas, cantos fechados, obstáculos
-// (caixas, barris, caixões, lápides, pilares, candelabros), quadros na parede, posição das portas e
-// quantos Grinners aparecem. Nada se repete de uma jogada para outra.
-// Quando todos os Grinners da sala morrem, a porta do fundo se abre. O jogador entra, a tela escurece
-// e ele chega na sala seguinte pela porta de baixo, que bate atrás dele; então os Grinners aparecem.
+// DEADLY ROUTINE — salas (mini-dungeons) e portas.
+// Cada sala é uma pequena dungeon sorteada na hora: várias câmaras ligadas por corredores, com cores,
+// piso, obstáculos (caixas, barris, caixões, lápides, pilares, candelabros), quadros e inimigos
+// espalhados (dormindo até verem o jogador). Nada se repete de uma jogada para outra.
+// Quando todos os inimigos morrem, a porta da câmara mais distante se abre. O jogador entra, a tela
+// escurece e ele chega na dungeon seguinte pela porta de baixo, que bate atrás dele.
 'use strict';
 
 const CEL = 32;                                       // grade das salas (px)
-const DOOR = { x: W / 2, w: 92, h: 98 };             // porta de saída, na parede do fundo
+const DOOR = { x: W / 2, y: 150, w: 92, h: 98 };             // porta de saída, na parede do fundo
 const sala = {
   n: 1, spawned: 0, kills: 0, fila: [], spawnT: 0,         // fila: quem ainda vai aparecer ('g' Grinner, 'b' Pavio)
   saida: 'fechada', saidaK: 0,                       // fechada → abrindo → aberta
-  entrada: null, entradaK: 0, entX: W / 2,           // (sala 2 em diante) aberta → fechando → fechada
+  entrada: null, entradaK: 0, entX: W / 2, entY: 700, lugarCam: null,           // (sala 2 em diante) aberta → fechando → fechada
   fase: 'jogo', fade: 0, entT: 0,                    // jogo | saindo | entrando
   inicio: { x: W / 2, y: ROOM.y + ROOM.h - 60 },     // onde o jogador volta se a vela apagar
 };
@@ -131,7 +131,7 @@ function balaBateu(b, dt) {
   if (b.h == null) b.h = 70;
   if (b.dh) b.h = Math.max(20, b.h + b.dh * Math.hypot(b.vx, b.vy) * dt);
   const gx = b.x, gy = b.y + b.h;
-  if (gx < ROOM.x - 6 || gx > ROOM.x + ROOM.w + 6 || gy < ROOM.y - 4 || gy > ROOM.y + ROOM.h + 60 || b.y < 20 || b.y > H - 10) return true;
+  if (gx < ROOM.x - 6 || gx > ROOM.x + ROOM.w + 6 || gy < ROOM.y - 4 || gy > ROOM.y + ROOM.h + 60 || b.y < -200 || b.y > WORLD.h) return true;
   for (const o of obst) if (gx > o.x0 && gx < o.x1 && gy > o.y0 && gy < o.y1) {
     if (o.explosivo && o.hp > 0) { o.hp--; sfx('clang', 0.7); if (o.hp <= 0) o.pavioT = 0.05; }
     return true;
@@ -160,8 +160,10 @@ function lugarLivre(longe = 300) {
     if (d[i] < 0 || NAV.bloq[i]) continue;
     const c = i % NAV.c, r = (i - c) / NAV.c;
     if (c < 1 || c > NAV.c - 2 || r < 1 || r > NAV.r - 2) continue;   // não grudado na parede
+    const cm = sala.lugarCam != null && MAPA.ok ? MAPA.camaras[sala.lugarCam] : null;
+    if (cm && (c < cm.c0 + 1 || c >= cm.c1 - 1 || r < cm.r0 + 1 || r >= cm.r1 - 1)) continue;   // na câmara sorteada
     const p = centro(i), dist = Math.hypot(p.x - player.x, p.y - player.y);
-    if (grinners.some(e => !isDown(e) && Math.hypot(e.x - p.x, e.y - p.y) < 70)) continue;
+    if (todosInimigos().some(e => !isDown(e) && !e.dead && !e.morto && Math.hypot(e.x - p.x, e.y - p.y) < 80)) continue;
     (dist >= longe ? ok : perto).push({ p, dist });
   }
   let s;
@@ -171,49 +173,144 @@ function lugarLivre(longe = 300) {
 }
 function pontoInicial() { return { x: sala.inicio.x, y: sala.inicio.y }; }
 
-// quantos Grinners: cresce com a sala, limitado pelo tamanho dela
-function sortearInimigos(n) {
-  const cap = Math.max(2, Math.min(8, Math.round(ROOM.w * ROOM.h / 70000)));
-  if (n === 1) return ri(1, 2);
-  const lo = Math.min(cap, 1 + Math.floor(n / 2)), hi = Math.min(cap, 2 + n);
-  return ri(lo, hi);
-}
-// sala 1: os Grinners chegam logo depois de pegar o revólver
+// ---------- inimigos da sala ----------
+// cada mini-dungeon tem inimigos espalhados pelas câmaras (menos a da chegada); eles ficam
+// "dormindo" até verem o jogador. fila: { t: 'g' Grinner | 'b' Pavio | 'r' Rádio, c: câmara }
+function sortearInimigos(n) { return ri(1, Math.min(4, 1 + Math.ceil(n / 2))); }
 function inimigosIniciais() { sala.fila = montarFila(1); sala.spawnT = 0; }
-// mistura Grinners e Pavios (bombas): da sala 2 em diante cerca de 1 em cada 3 é bomba, sempre pelo menos uma
 function montarFila(n) {
-  const k = sortearInimigos(n);
-  if (n === 1) return k === 2 ? ['g', 'b'] : ['g'];
-  const f = Array.from({ length: k }, () => Math.random() < 0.35 ? 'b' : 'g');
-  if (k >= 2 && !f.includes('b')) f[ri(0, k - 1)] = 'b';
-  if (!f.includes('g')) f[0] = 'g';
-  return f.sort(() => Math.random() - .5);
+  const f = [], cams = MAPA.camaras.map((_, i) => i).filter(i => i !== MAPA.ent);
+  for (const c of cams) {
+    const k = n === 1 ? 1 : sortearInimigos(n);
+    for (let j = 0; j < k; j++) {
+      let t = 'g';
+      if (n === 1) t = f.length === 1 ? 'b' : 'g';
+      else { const s = Math.random(); t = s < 0.3 ? 'b' : s < 0.55 ? 'r' : 'g'; }
+      f.push({ t, c });
+    }
+  }
+  if (n >= 2 && f.length >= 3) {                       // sempre pelo menos um de cada
+    for (const t of ['r', 'b']) if (!f.some(q => q.t === t)) { const q = f.find(q => q.t === 'g' && f.filter(z => z.t === 'g').length > 1); if (q) q.t = t; }
+  }
+  return f;
 }
-const vivos = () => grinners.some(e => !isDown(e)) || (window.bombas && bombas.length > 0);
-// o jogador morreu: quem estava vivo some e volta para a fila (a porta continua fechada)
+const todosInimigos = () => [...grinners, ...(window.bombas || []), ...(window.radios || [])];
+const vivos = () => grinners.some(e => !isDown(e)) || (window.bombas && bombas.length > 0) || (window.radios && radios.some(r => !r.morto));
+// em qual câmara está um ponto (-1 = corredor)
+function camaraDe(x, y) {
+  return MAPA.camaras.findIndex(c => x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1);
+}
+// um inimigo dormindo acorda quando vê o jogador (ou ele chega bem perto)
+function acorda(e) {
+  if (!e.dorme) return true;
+  const d = Math.hypot(player.x - e.x, player.y - e.y);
+  if (player.hp > 0 && (d < 260 || (d < 620 && linhaLivre(e.x, e.y, player.x, player.y, 4)))) { e.dorme = false; return true; }
+  return false;
+}
+// o jogador morreu: quem estava vivo some e volta para a fila, na mesma câmara (a porta continua fechada)
 function aoReviver() {
-  for (const e of grinners) if (!isDown(e)) { e.dead = true; sala.fila.push('g'); sala.spawned--; }
+  const volta = (t, e) => { const c = camaraDe(e.x, e.y); sala.fila.push({ t, c: c >= 0 && c !== MAPA.ent ? c : pick(MAPA.camaras.map((_, i) => i).filter(i => i !== MAPA.ent)) }); sala.spawned--; };
+  for (const e of grinners) if (!isDown(e)) { e.dead = true; volta('g', e); }
   remove(grinners); enemyBullets.length = 0;
-  if (window.bombas) { for (const b of bombas) { sala.fila.push('b'); sala.spawned--; } bombas.length = 0; }
+  if (window.bombas) { for (const b of bombas) volta('b', b); bombas.length = 0; }
+  if (window.radios) { for (const r of radios) if (!r.morto) { r.dead = true; volta('r', r); } remove(radios); }
   sala.spawnT = 1;
 }
 
-// ---------- geração ----------
+// ---------- geração: mini-dungeon ----------
+// O mapa é uma grade de "quadras"; cada quadra tem uma câmara de tamanho sorteado e as câmaras se ligam
+// por corredores largos (uma árvore aleatória + às vezes um laço). O resto é parede maciça.
+// A chegada é na câmara mais de baixo; a porta de saída fica na câmara mais longe dela.
+const MAPA = { ok: false, cols: 0, rows: 0, sol: null, camaras: [], ent: 0, sai: 0, mini: null };
+window.MAPA = MAPA;
+const MW = 22, MH = 16;                                // tamanho de cada quadra (células)
+
 function gerarSala(n) {
-  // paleta e piso
   let li; do { li = Math.floor(Math.random() * LOOKS.length); } while (li === lookAnterior);
   lookAnterior = li;
   window.ROOM_LOOK = Object.assign({}, LOOKS[li], { piso: pick(PISOS) });
 
   for (let tent = 0; tent < 80; tent++) {
-    // tamanho (múltiplos da grade), centralizada na tela
-    const cols = ri(18, 34), rows = ri(11, 17);
-    ROOM.w = cols * CEL; ROOM.h = rows * CEL;
-    ROOM.x = Math.round((W - ROOM.w) / 2); ROOM.y = 150 + Math.round((568 - ROOM.h) / 2);
-    const dc = ri(2, cols - 3), ec = ri(2, cols - 3);
-    DOOR.x = ROOM.x + (dc + 0.5) * CEL; sala.entX = ROOM.x + (ec + 0.5) * CEL;
+    const formas = n === 1 ? [[2, 1], [1, 2], [2, 2]] : n < 3 ? [[2, 2], [3, 2], [2, 2]] : [[2, 2], [3, 2], [2, 3], [3, 2]];
+    const [mx, my] = pick(formas);
+    const cols = mx * MW + 2, rows = my * MH + 2;
+    ROOM.x = 64; ROOM.y = 64; ROOM.w = cols * CEL; ROOM.h = rows * CEL;
+    WORLD.w = ROOM.w + 128; WORLD.h = ROOM.h + 128;
+    const sol = new Uint8Array(cols * rows).fill(1);
+    const cava = (c0, r0, c1, r1) => { for (let r = Math.max(1, r0); r < Math.min(rows - 1, r1); r++) for (let c = Math.max(1, c0); c < Math.min(cols - 1, c1); c++) sol[r * cols + c] = 0; };
 
-    const ocup = new Uint8Array(cols * rows), reserva = new Uint8Array(cols * rows);
+    // quadras (nas maiores, às vezes some uma do canto: o mapa fica em L)
+    let quadras = [];
+    for (let j = 0; j < my; j++) for (let i = 0; i < mx; i++) quadras.push({ i, j });
+    if (quadras.length >= 6 && Math.random() < 0.5) {
+      const cantos = quadras.filter(q => (q.i === 0 || q.i === mx - 1) && (q.j === 0 || q.j === my - 1));
+      const tira = pick(cantos); quadras = quadras.filter(q => q !== tira);
+    }
+    const cams = quadras.map(q => {
+      const w = ri(10, MW - 5), h = ri(7, MH - 6);
+      const c0 = 1 + q.i * MW + ri(2, MW - w - 3), r0 = 1 + q.j * MH + ri(3, MH - h - 3);
+      return { i: q.i, j: q.j, c0, r0, c1: c0 + w, r1: r0 + h, viz: [] };
+    });
+    const achar = (i, j) => cams.find(c => c.i === i && c.j === j);
+    // ligações: árvore aleatória (busca em profundidade) + às vezes um laço
+    const ligs = [], visto = new Set();
+    const dfs = (c) => {
+      visto.add(c);
+      const vs = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([di, dj]) => achar(c.i + di, c.j + dj)).filter(v => v && !visto.has(v)).sort(() => Math.random() - .5);
+      for (const v of vs) if (!visto.has(v)) { ligs.push([c, v]); dfs(v); }
+    };
+    dfs(pick(cams));
+    if (Math.random() < 0.5) {
+      const extras = [];
+      for (const a of cams) for (const b of cams) if (a !== b && Math.abs(a.i - b.i) + Math.abs(a.j - b.j) === 1 && !ligs.some(([x, y]) => (x === a && y === b) || (x === b && y === a)) && (a.i < b.i || a.j < b.j)) extras.push([a, b]);
+      if (extras.length) ligs.push(pick(extras));
+    }
+    for (const c of cams) cava(c.c0, c.r0, c.c1, c.r1);
+    const corredores = [];
+    const cavaC = (c0, r0, c1, r1) => { cava(c0, r0, c1, r1); corredores.push([c0, r0, c1, r1]); };
+    for (let [a, b] of ligs) {
+      a.viz.push(b); b.viz.push(a);
+      if (a.j === b.j) {                                         // lado a lado: corredor horizontal (3 de altura)
+        if (a.i > b.i) [a, b] = [b, a];
+        const ra = ri(a.r0, a.r1 - 3), rb = ri(b.r0, b.r1 - 3), cm = ri(a.c1, b.c0 - 4);
+        cavaC(a.c1 - 1, ra, cm + 4, ra + 3); cavaC(cm, Math.min(ra, rb), cm + 4, Math.max(ra, rb) + 3); cavaC(cm, rb, b.c0 + 1, rb + 3);
+      } else {                                                   // um em cima do outro: corredor vertical (4 de largura)
+        if (a.j > b.j) [a, b] = [b, a];
+        const ca = ri(a.c0, a.c1 - 4), cb = ri(b.c0, b.c1 - 4), rm = ri(a.r1, b.r0 - 3);
+        cavaC(ca, a.r1 - 1, ca + 4, rm + 3); cavaC(Math.min(ca, cb), rm, Math.max(ca, cb) + 4, rm + 3); cavaC(cb, rm, cb + 4, b.r0 + 1);
+      }
+    }
+    // chegada: câmara mais de baixo; saída: a mais longe dela (em número de corredores)
+    const ent = cams.reduce((m, c) => c.r1 > m.r1 || (c.r1 === m.r1 && Math.random() < .5) ? c : m, cams[0]);
+    const dist = new Map([[ent, 0]]), fila = [ent];
+    while (fila.length) { const c = fila.shift(); for (const v of c.viz) if (!dist.has(v)) { dist.set(v, dist.get(c) + 1); fila.push(v); } }
+    const maxD = Math.max(...dist.values());
+    const sai = pick(cams.filter(c => dist.get(c) === maxD && c !== ent));
+    if (!sai) continue;
+    const S = (c, r) => c < 0 || r < 0 || c >= cols || r >= rows ? 1 : sol[r * cols + c];
+    // porta de saída na parede de cima da câmara (parede maciça atrás dela)
+    let dc = -1;
+    for (let t = 0; t < 20 && dc < 0; t++) { const c = ri(sai.c0 + 2, sai.c1 - 3); if (S(c - 1, sai.r0 - 1) && S(c, sai.r0 - 1) && S(c + 1, sai.r0 - 1) && S(c, sai.r0 - 2)) dc = c; }
+    if (dc < 0) continue;
+    let ec = -1;
+    for (let t = 0; t < 20 && ec < 0; t++) { const c = ri(ent.c0 + 2, ent.c1 - 3); if (S(c - 1, ent.r1) && S(c, ent.r1) && S(c + 1, ent.r1)) ec = c; }
+    if (ec < 0) continue;
+    DOOR.x = ROOM.x + (dc + 0.5) * CEL; DOOR.y = ROOM.y + sai.r0 * CEL;
+    sala.entX = ROOM.x + (ec + 0.5) * CEL; sala.entY = ROOM.y + ent.r1 * CEL;
+
+    // paredes maciças viram obstáculos (retângulos juntados)
+    obst = [];
+    const usado = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (!sol[r * cols + c] || usado[r * cols + c]) continue;
+      let w = 1; while (c + w < cols && sol[r * cols + c + w] && !usado[r * cols + c + w]) w++;
+      let h = 1; for (;;) { if (r + h >= rows) break; let ok = true; for (let k = 0; k < w; k++) if (!sol[(r + h) * cols + c + k] || usado[(r + h) * cols + c + k]) { ok = false; break; } if (!ok) break; h++; }
+      for (let rr = r; rr < r + h; rr++) for (let k = 0; k < w; k++) usado[rr * cols + c + k] = 1;
+      obst.push({ x0: ROOM.x + c * CEL, y0: ROOM.y + r * CEL, x1: ROOM.x + (c + w) * CEL, y1: ROOM.y + (r + h) * CEL, tipo: 'solido', h: 0 });
+    }
+
+    // obstáculos dentro das câmaras (longe das paredes, dos corredores e das portas)
+    const ocup = Uint8Array.from(sol), reserva = new Uint8Array(cols * rows);
     const marca = (arr, c0, r0, c1, r1) => { for (let r = Math.max(0, r0); r < Math.min(rows, r1); r++) for (let c = Math.max(0, c0); c < Math.min(cols, c1); c++) arr[r * cols + c] = 1; };
     const livre = (c0, r0, c1, r1) => {
       if (c0 < 0 || r0 < 0 || c1 > cols || r1 > rows) return false;
@@ -221,108 +318,89 @@ function gerarSala(n) {
       for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (reserva[r * cols + c]) return false;
       return true;
     };
-    marca(reserva, dc - 2, 0, dc + 3, 4);                    // corredor da porta de saída
-    marca(reserva, ec - 2, rows - 4, ec + 3, rows);          // chegada pela porta de baixo
+    for (const [c0, r0, c1, r1] of corredores) marca(reserva, c0 - 1, r0 - 1, c1 + 1, r1 + 1);
+    marca(reserva, dc - 2, sai.r0, dc + 3, sai.r0 + 4);
+    marca(reserva, ec - 2, ent.r1 - 4, ec + 3, ent.r1);
     let pc = -1, pr = -1;
-    if (n === 1) {                                           // sala 1: lugar do revólver
-      pc = ri(3, cols - 4); pr = ri(2, Math.max(2, rows - 7));
-      marca(reserva, pc - 1, pr - 1, pc + 2, pr + 2);
-    }
-    obst = [];
+    if (n === 1) { pc = ri(ent.c0 + 2, ent.c1 - 3); pr = ri(ent.r0 + 1, Math.max(ent.r0 + 1, ent.r1 - 6)); marca(reserva, pc - 1, pr - 1, pc + 2, pr + 2); }
     const por = (c0, r0, c, r, tipo, h, fp) => {
       marca(ocup, c0, r0, c0 + c, r0 + r);
       const x = ROOM.x + c0 * CEL, y = ROOM.y + r0 * CEL;
-      const o = fp ? { x0: x + fp[0], y0: y + fp[1], x1: x + fp[0] + fp[2], y1: y + fp[1] + fp[3] }
-                   : { x0: x, y0: y, x1: x + c * CEL, y1: y + r * CEL };
-      obst.push(Object.assign(o, { tipo, h }));
+      obst.push(Object.assign({ x0: x + fp[0], y0: y + fp[1], x1: x + fp[0] + fp[2], y1: y + fp[1] + fp[3] }, { tipo, h }));
     };
-
-    // cantos fechados (a sala fica em L, T ou cruz)
-    const cantos = ['TL', 'TR', 'BL', 'BR'].sort(() => Math.random() - .5).slice(0, ri(0, 2));
-    for (const k of cantos) {
-      const cw = ri(3, Math.min(7, Math.floor(cols / 3))), ch = ri(2, Math.min(4, Math.floor(rows / 3)));
-      const c0 = k[1] === 'L' ? 0 : cols - cw, r0 = k[0] === 'T' ? 0 : rows - ch;
-      let bate = false;
-      for (let r = r0; r < r0 + ch; r++) for (let c = c0; c < c0 + cw; c++) if (reserva[r * cols + c]) bate = true;
-      if (!bate) por(c0, r0, cw, ch, 'parede', 96);
-    }
-    // paredes internas: grudadas numa parede da sala ou soltas no meio
-    for (let k = ri(0, 3); k > 0; k--) {
-      for (let t = 0; t < 20; t++) {
-        let c0, r0, c, r;
-        if (Math.random() < 0.55) {                          // horizontal
-          c = ri(3, Math.min(9, cols - 8)); r = 1;
-          c0 = Math.random() < 0.6 ? (Math.random() < .5 ? 0 : cols - c) : ri(3, cols - c - 3);
-          r0 = ri(3, rows - 5);
-        } else {                                             // vertical
-          c = 1; r = ri(3, Math.min(6, rows - 6));
-          r0 = Math.random() < 0.6 ? (Math.random() < .5 ? 0 : rows - r) : ri(3, rows - r - 3);
-          c0 = ri(3, cols - 4);
+    for (const cm of cams) {
+      const tema = pick(Object.keys(TEMAS)), area = (cm.c1 - cm.c0) * (cm.r1 - cm.r0);
+      const total = ri(2, 3 + Math.round(area / 45));
+      for (let k = 0; k < total; k++) {
+        const nome = Math.random() < 0.75 ? pick(TEMAS[tema]) : pick(Object.keys(PROPS));
+        const P = PROPS[nome];
+        const fileira = nome === 'lapide' && Math.random() < 0.6 ? ri(2, 3) : 1;
+        for (let t = 0; t < 20; t++) {
+          const c0 = ri(cm.c0 + 1, cm.c1 - (P.c + 1) * fileira), r0 = ri(cm.r0 + 1, cm.r1 - P.r - 1);
+          let cabe = true;
+          for (let f = 0; f < fileira; f++) if (!livre(c0 + f * (P.c + 1), r0, c0 + f * (P.c + 1) + P.c, r0 + P.r)) cabe = false;
+          if (!cabe) continue;
+          for (let f = 0; f < fileira; f++) por(c0 + f * (P.c + 1), r0, P.c, P.r, P.tipo || nome, P.h, P.fp);
+          break;
         }
-        if (livre(c0, r0, c0 + c, r0 + r)) { por(c0, r0, c, r, 'parede', 96); break; }
       }
-    }
-    // obstáculos: um tema por sala, com um pouco de mistura
-    const tema = pick(Object.keys(TEMAS));
-    const total = ri(3, 4 + Math.round(cols * rows / 70));
-    for (let k = 0; k < total; k++) {
-      const nome = Math.random() < 0.75 ? pick(TEMAS[tema]) : pick(Object.keys(PROPS));
-      const P = PROPS[nome];
-      const fileira = nome === 'lapide' && Math.random() < 0.6 ? ri(2, 4) : 1;     // lápides vêm em fileira
-      for (let t = 0; t < 25; t++) {
-        const c0 = ri(1, cols - (P.c + 1) * fileira), r0 = ri(1, rows - P.r - 1);
-        let cabe = true;
-        for (let f = 0; f < fileira; f++) if (!livre(c0 + f * (P.c + 1), r0, c0 + f * (P.c + 1) + P.c, r0 + P.r)) cabe = false;
-        if (!cabe) continue;
-        for (let f = 0; f < fileira; f++) por(c0 + f * (P.c + 1), r0, P.c, P.r, P.tipo || nome, P.h, P.fp);
-        break;
-      }
-    }
-    // barris explosivos (metade das salas): 2 tiros e BUUUM
-    if (Math.random() < 0.5) for (let k = ri(1, 3); k > 0; k--) {
-      const P = PROPS.barril;
-      for (let t = 0; t < 25; t++) {
-        const c0 = ri(1, cols - 2), r0 = ri(1, rows - 2);
-        if (!livre(c0, r0, c0 + 1, r0 + 1)) continue;
-        por(c0, r0, 1, 1, 'barrilx', P.h, P.fp); Object.assign(obst[obst.length - 1], { explosivo: true, hp: 2 });
-        break;
+      if (Math.random() < 0.45) for (let k = ri(1, 2); k > 0; k--) {          // barris explosivos
+        for (let t = 0; t < 20; t++) {
+          const c0 = ri(cm.c0 + 1, cm.c1 - 2), r0 = ri(cm.r0 + 1, cm.r1 - 2);
+          if (!livre(c0, r0, c0 + 1, r0 + 1)) continue;
+          por(c0, r0, 1, 1, 'barrilx', PROPS.barril.h, PROPS.barril.fp); Object.assign(obst[obst.length - 1], { explosivo: true, hp: 2 });
+          break;
+        }
       }
     }
 
-    // tudo precisa ser alcançável a partir da chegada
+    // tudo alcançável a partir da chegada
     montarGrade();
-    const iniX = sala.entX, iniY = ROOM.y + ROOM.h - 40;
+    const iniX = sala.entX, iniY = sala.entY - 40;
     const d = bfs(celula(iniX, iniY));
     let livres = 0, alcanca = 0;
     for (let i = 0; i < d.length; i++) if (!NAV.bloq[i]) { livres++; if (d[i] >= 0) alcanca++; }
-    if (d[celula(DOOR.x, ROOM.y + 48)] < 0) continue;
+    if (d[celula(DOOR.x, DOOR.y + 48)] < 0) continue;
     if (n === 1 && d[pc + pr * cols] < 0) continue;
     if (alcanca < livres * 0.97) continue;
 
-    // deu certo: posiciona jogador, revólver e quadros
+    // deu certo
+    Object.assign(MAPA, { ok: true, cols, rows, sol, ent: cams.indexOf(ent), sai: cams.indexOf(sai),
+      camaras: cams.map(c => ({ c0: c.c0, r0: c.r0, c1: c.c1, r1: c.r1, x0: ROOM.x + c.c0 * CEL, y0: ROOM.y + c.r0 * CEL, x1: ROOM.x + c.c1 * CEL, y1: ROOM.y + c.r1 * CEL })) });
     sala.inicio = { x: iniX, y: iniY };
     if (n === 1) { pickup.x = ROOM.x + (pc + 0.5) * CEL; pickup.y = ROOM.y + (pr + 0.5) * CEL + 10; }
     for (const o of obst) prepararObstaculo(o);
     sortearQuadros();
+    montarMinimapa();
     if (window.sortearItens) sortearItens(n);
+    cam.snap = true;
     return;
   }
-  // (muito raro) nenhuma tentativa serviu: sala sem obstáculos
-  obst = []; montarGrade(); quadros = [];
-  sala.inicio = { x: sala.entX, y: ROOM.y + ROOM.h - 40 };
-  if (n === 1) { pickup.x = ROOM.x + ROOM.w / 2; pickup.y = ROOM.y + 140; }
+  console.warn('gerarSala: nenhuma tentativa serviu');
 }
 
+// quadros pendurados nas paredes de cima das câmaras
 function sortearQuadros() {
   quadros = [];
-  const k = ri(0, 3);
-  for (let t = 0; t < 30 && quadros.length < k; t++) {
-    const x = rnd(ROOM.x + 40, ROOM.x + ROOM.w - 40), w = ri(34, 52), h = Math.round(w * rnd(1.15, 1.4));
-    if (Math.abs(x - DOOR.x) < DOOR.w / 2 + w / 2 + 14) continue;
-    if (quadros.some(q => Math.abs(q.x - x) < (q.w + w) / 2 + 20)) continue;
-    if (obst.some(o => o.tipo === 'parede' && o.y0 <= ROOM.y + 1 && x > o.x0 - w && x < o.x1 + w)) continue;   // parede na frente
-    quadros.push({ x, w, h, oval: Math.random() < 0.5, tipo: ri(0, 2) });
+  const S = (c, r) => c < 0 || r < 0 || c >= MAPA.cols || r >= MAPA.rows ? 1 : MAPA.sol[r * MAPA.cols + c];
+  for (const cm of MAPA.camaras) {
+    for (let k = ri(0, 2), t = 0; k > 0 && t < 20; t++) {
+      const c = ri(cm.c0 + 1, cm.c1 - 2), w = ri(34, 48), h = Math.round(w * rnd(1.1, 1.3));
+      if (!(S(c - 1, cm.r0 - 1) && S(c, cm.r0 - 1) && S(c + 1, cm.r0 - 1) && S(c, cm.r0 - 2) && S(c, cm.r0 - 3))) continue;
+      const x = ROOM.x + (c + 0.5) * CEL;
+      if (Math.abs(x - DOOR.x) < DOOR.w / 2 + w / 2 + 14 && Math.abs(DOOR.y - cm.y0) < 4) continue;
+      if (quadros.some(q => Math.abs(q.x - x) < (q.w + w) / 2 + 20 && q.y0 === cm.y0)) continue;
+      quadros.push({ x, y: cm.y0 - 52, y0: cm.y0, w, h, oval: Math.random() < 0.5, tipo: ri(0, 2) }); k--;
+    }
   }
+}
+
+// minimapa: chão em miniatura (3 px por célula), desenhado uma vez por sala
+function montarMinimapa() {
+  const s = 3, cv = document.createElement('canvas'); cv.width = MAPA.cols * s; cv.height = MAPA.rows * s;
+  const m = cv.getContext('2d'); m.fillStyle = 'rgba(214,190,150,0.55)';
+  for (let r = 0; r < MAPA.rows; r++) for (let c = 0; c < MAPA.cols; c++) if (!MAPA.sol[r * MAPA.cols + c]) m.fillRect(c * s, r * s, s, s);
+  MAPA.mini = cv;
 }
 
 // ---------- desenho dos obstáculos ----------
@@ -330,6 +408,7 @@ function sortearQuadros() {
 // de profundidade, e cada fatia entra na ordem de profundidade junto com os personagens
 const CONT = '#0d0907';
 function prepararObstaculo(o) {
+  if (o.tipo === 'solido') return;                   // parede maciça da dungeon: vai pintada no chão (desenharMapa)
   const P = 8, fw = o.x1 - o.x0, fd = o.y1 - o.y0;
   const cv = document.createElement('canvas'); cv.width = fw + 2 * P; cv.height = fd + o.h + 2 * P;
   const f = cv.getContext('2d'); f.lineJoin = 'round';
@@ -472,6 +551,7 @@ function desenharChamas(o) {
 function drawObstacleShadows(f) {
   f.fillStyle = 'rgba(0,0,0,0.32)';
   for (const o of obst) {
+    if (o.tipo === 'solido') continue;
     if (o.tipo === 'parede') { f.fillRect(o.x0 - 4, o.y1, o.x1 - o.x0 + 14, 12); f.fillRect(o.x1, o.y0 + 6, 10, o.y1 - o.y0); continue; }
     f.beginPath(); f.ellipse((o.x0 + o.x1) / 2 + 4, o.y1 - 2, (o.x1 - o.x0) / 2 + 8, Math.max(7, (o.y1 - o.y0) / 2), 0, 0, 7); f.fill();
   }
@@ -479,7 +559,7 @@ function drawObstacleShadows(f) {
 // na parede do fundo: quadros tortos com retratos sorridentes
 function drawBackWallDeco(f) {
   for (const q of quadros) {
-    const cy = ROOM.y - 62, x = q.x - q.w / 2, y = cy - q.h / 2;
+    const cy = q.y != null ? q.y : ROOM.y - 62, x = q.x - q.w / 2, y = cy - q.h / 2;
     f.save(); f.translate(q.x, cy); f.rotate((q.tipo - 1) * 0.05); f.translate(-q.x, -cy);
     f.fillStyle = 'rgba(0,0,0,0.35)'; f.fillRect(x + 4, y + 5, q.w, q.h);
     f.lineWidth = 3; f.strokeStyle = CONT;
@@ -504,6 +584,10 @@ const _spawnGrinner = spawnGrinner;
 spawnGrinner = function () { const ok = G.ok; _spawnGrinner(); if (ok) sala.spawned++; };
 const _killGrinner = killGrinner;
 killGrinner = function (e, a, h) { sala.kills++; return _killGrinner(e, a, h); };
+if (window.spawnRadio) {               // radio.js: o Rádio conta igual
+  const _spawnRadio = spawnRadio; spawnRadio = function () { _spawnRadio(); sala.spawned++; };
+  const _matarRadio = matarRadio; matarRadio = function (e, a) { sala.kills++; return _matarRadio(e, a); };
+}
 if (window.spawnBomba) {               // bomba.js: o Pavio conta igual (explodir = morrer)
   const _spawnBomba = spawnBomba; spawnBomba = function () { _spawnBomba(); sala.spawned++; };
   const _explodirBomba = explodirBomba; explodirBomba = function (e) { sala.kills++; return _explodirBomba(e); };
@@ -511,21 +595,22 @@ if (window.spawnBomba) {               // bomba.js: o Pavio conta igual (explodi
 
 // com a porta aberta, o jogador pode entrar no vão
 function roomMinY(x) {
-  return sala.saidaK > 0.6 && Math.abs(x - DOOR.x) < DOOR.w / 2 - 16 ? ROOM.y - 40 : ROOM.y + 30;
+  return ROOM.y + 30;                                  // as paredes da dungeon são obstáculos (empurrar)
 }
 
 function abrirPorta() {
   sala.saida = 'abrindo'; sala.saidaK = 0;
   sfx('porta-abrir');
-  popups.push({ x: DOOR.x, y: ROOM.y - 20, t: 0, text: 'a porta se abriu…' });
-  for (let i = 0; i < 10; i++) puffs.push({ x: DOOR.x + (Math.random() - .5) * DOOR.w, y: ROOM.y + 4, vx: (Math.random() - .5) * 80, vy: 20 + Math.random() * 40, t: 0, life: 0.6, dust: true });
+  popups.push({ x: DOOR.x, y: DOOR.y - 20, t: 0, text: 'a porta se abriu…' });
+  popups.push({ x: player.x, y: player.y - 190, t: 0, text: 'a saída se abriu!' });
+  for (let i = 0; i < 10; i++) puffs.push({ x: DOOR.x + (Math.random() - .5) * DOOR.w, y: DOOR.y + 4, vx: (Math.random() - .5) * 80, vy: 20 + Math.random() * 40, t: 0, life: 0.6, dust: true });
 }
 
 function novaSala() {
   sala.n++;
   gerarSala(sala.n);
   buildRoom();                                         // chão novo: as manchas de tinta ficam na sala de trás
-  for (const arr of [grinners, ...(window.bombas ? [bombas, explosoes] : []), flyingArms, inkDrops, enemyBullets, bullets, casings, puffs, popups, flashes]) arr.length = 0;
+  for (const arr of [grinners, ...(window.bombas ? [bombas, explosoes] : []), ...(window.radios ? [radios] : []), flyingArms, inkDrops, enemyBullets, bullets, casings, puffs, popups, flashes]) arr.length = 0;
   player.x = sala.inicio.x; player.y = sala.inicio.y; player.vx = 0; player.vy = 0; player.dir = 8;   // entrando, de costas
   Object.assign(sala, { spawned: 0, kills: 0, fila: montarFila(sala.n), spawnT: 99,
     saida: 'fechada', saidaK: 0, entrada: 'aberta', entradaK: 0, fase: 'entrando', entT: 0 });
@@ -534,7 +619,7 @@ function novaSala() {
 function baterPorta() {
   sala.entrada = 'fechada'; sala.spawnT = 0.8;
   sfx('porta-bater'); shake = 12;
-  const y = ROOM.y + ROOM.h;
+  const y = sala.entY;
   for (let i = 0; i < 14; i++) puffs.push({ x: sala.entX + (Math.random() - .5) * 110, y: y - 6, vx: (Math.random() - .5) * 160, vy: -Math.random() * 70, t: 0, life: 0.5, dust: true });
   popups.push({ x: sala.entX, y: y - 70, t: 0, text: 'BLAM!', big: true });
 }
@@ -552,12 +637,21 @@ function updateRooms(dt) {
     if (sala.fade <= 0 && sala.entrada === 'fechada') sala.fase = 'jogo';
   }
   // os Grinners da sala surgem um a um depois que a porta bate
-  if (sala.fila.length && G.ok) { sala.spawnT -= dt; if (sala.spawnT <= 0) { const q = sala.fila.shift(); if (q === 'b' && window.spawnBomba) spawnBomba(); else spawnGrinner(); sala.spawnT = 0.45; } }
+  // os inimigos de cada câmara aparecem logo (dormindo) depois que a porta bate
+  while (sala.fila.length && G.ok && (sala.spawnT -= dt) <= 0) {
+    const q = sala.fila.shift();
+    const arr = q.t === 'b' && window.spawnBomba ? bombas : q.t === 'r' && window.spawnRadio ? radios : grinners, n0 = arr.length;
+    sala.lugarCam = q.c;
+    if (arr === bombas) spawnBomba(); else if (arr === grinners) spawnGrinner(); else spawnRadio();
+    sala.lugarCam = null;
+    if (arr.length > n0) arr[arr.length - 1].dorme = true;
+    sala.spawnT = 0.08; dt = 0;
+  }
 
   // sala limpa? (todos que nasceram aqui morreram)
   if (sala.saida === 'fechada' && sala.fila.length === 0 && sala.spawned > 0 && !vivos() && sala.kills >= sala.spawned) abrirPorta();
   // atravessou a porta aberta
-  if (sala.saida === 'aberta' && sala.fase === 'jogo' && player.y < ROOM.y + 4 && Math.abs(player.x - DOOR.x) < DOOR.w / 2) sala.fase = 'saindo';
+  if (sala.saida === 'aberta' && sala.fase === 'jogo' && player.y < DOOR.y + 14 && player.y > DOOR.y - 40 && Math.abs(player.x - DOOR.x) < DOOR.w / 2 - 6) sala.fase = 'saindo';
 }
 
 // ---------- desenho ----------
@@ -568,7 +662,7 @@ function drawDoors() {
 
 // porta do fundo, vista de frente na parede: batente, folha de tábuas, dobradiças de ferro e maçaneta
 function drawExitDoor() {
-  const x0 = DOOR.x - DOOR.w / 2, yB = ROOM.y - 4, yT = yB - DOOR.h, k = sala.saidaK;
+  const x0 = DOOR.x - DOOR.w / 2, yB = DOOR.y - 4, yT = yB - DOOR.h, k = sala.saidaK;
   const arco = () => { g.beginPath(); g.moveTo(x0, yB); g.lineTo(x0, yT + DOOR.w / 2); g.arc(DOOR.x, yT + DOOR.w / 2, DOOR.w / 2, Math.PI, 0); g.lineTo(x0 + DOOR.w, yB); g.closePath(); };
   // vão (escuro, com uma luz fraca lá dentro quando abre)
   arco(); g.fillStyle = '#050302'; g.fill();
@@ -604,8 +698,8 @@ function drawExitDoor() {
 
 // porta de entrada, na borda de baixo, vista de cima: a folha gira na dobradiça e bate fechando
 function drawEntryDoor() {
-  const yB = ROOM.y + ROOM.h + 4, x0 = sala.entX - DOOR.w / 2;
-  g.fillStyle = '#060403'; g.fillRect(x0, yB - 4, DOOR.w, Math.min(60, H - yB + 4));   // vão na parede
+  const yB = sala.entY + 4, x0 = sala.entX - DOOR.w / 2;
+  g.fillStyle = '#060403'; g.fillRect(x0, yB - 4, DOOR.w, 60);   // vão na parede
   g.fillStyle = '#2a1c12'; g.strokeStyle = '#0d0907'; g.lineWidth = 3;                // batentes
   for (const bx of [x0 - 10, x0 + DOOR.w]) { g.fillRect(bx, yB - 10, 10, 24); g.strokeRect(bx, yB - 10, 10, 24); }
   const k = sala.entrada === 'fechada' ? 1 : sala.entradaK;
@@ -627,6 +721,96 @@ function drawRoomOverlay() {
       g.lineWidth = 8; g.strokeStyle = '#0d0907'; g.strokeText('SALA ' + sala.n, W / 2, H / 2 - 40);
       g.fillStyle = '#f3e7c8'; g.fillText('SALA ' + sala.n, W / 2, H / 2 - 40); g.restore();
     }
+  }
+}
+
+// ---------- desenho da dungeon (no chão) ----------
+// células maciças: as que têm chão logo abaixo (até 3 células) são a face da parede, com papel de parede,
+// rodapé e moldura; o resto é o topo escuro da parede. Contorno preto grosso onde a parede encontra o chão.
+function desenharMapa(f, L) {
+  const { cols, rows, sol } = MAPA;
+  const S = (c, r) => c < 0 || r < 0 || c >= cols || r >= rows ? 1 : sol[r * cols + c];
+  const face = (c, r) => { if (!S(c, r)) return 0; for (let k = 1; k <= 3; k++) if (!S(c, r + k)) return k; return 0; };   // 1 = encosta no chão
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!S(c, r)) continue;
+    const x = ROOM.x + c * CEL, y = ROOM.y + r * CEL, k = face(c, r);
+    if (k) {
+      f.fillStyle = L.wall; f.fillRect(x, y, CEL, CEL);
+      f.fillStyle = L.stripe; f.fillRect(x + 6, y, 4, CEL); f.fillRect(x + 22, y, 4, CEL);
+      if (k === 1) { f.fillStyle = L.base; f.fillRect(x, y + CEL - 14, CEL, 14); f.fillStyle = CONT; f.fillRect(x, y + CEL - 16, CEL, 2); }
+      if (!face(c, r - 1)) {                                   // moldura no alto da parede
+        f.fillStyle = 'rgba(0,0,0,0.35)'; f.fillRect(x, y, CEL, 8);
+        f.fillStyle = L.base; f.fillRect(x, y + 2, CEL, 4);
+        f.fillStyle = CONT; f.fillRect(x, y - 2, CEL, 3);
+      }
+    } else {
+      const s = ((c * 7 + r * 13) % 5) * 2;
+      f.fillStyle = `rgb(${24 + s},${17 + s},${12 + s})`; f.fillRect(x, y, CEL, CEL);
+      f.fillStyle = 'rgba(0,0,0,0.25)'; f.fillRect(x + ((c * 11 + r * 5) % 20), y + ((c * 3 + r * 17) % 22), 8, 5);
+    }
+  }
+  // contornos e sombras: parede encontrando o chão
+  f.fillStyle = CONT;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (S(c, r)) continue;
+    const x = ROOM.x + c * CEL, y = ROOM.y + r * CEL;
+    if (S(c - 1, r)) { f.fillStyle = 'rgba(0,0,0,0.3)'; f.fillRect(x, y, 10, CEL); f.fillStyle = CONT; f.fillRect(x - 3, y, 5, CEL); }
+    if (S(c + 1, r)) { f.fillStyle = CONT; f.fillRect(x + CEL - 2, y, 5, CEL); }
+    if (S(c, r + 1)) { f.fillStyle = CONT; f.fillRect(x - 2, y + CEL - 2, CEL + 4, 5); }
+    if (S(c, r - 1)) { f.fillStyle = 'rgba(0,0,0,0.28)'; f.fillRect(x, y, CEL, 9); }
+  }
+  // faces: as quinas laterais da parede também têm contorno
+  f.fillStyle = CONT;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!face(c, r)) continue;
+    const x = ROOM.x + c * CEL, y = ROOM.y + r * CEL;
+    if (!S(c - 1, r) || (S(c - 1, r) && !face(c - 1, r))) f.fillRect(x - 2, y, 4, CEL);
+    if (!S(c + 1, r) || (S(c + 1, r) && !face(c + 1, r))) f.fillRect(x + CEL - 2, y, 4, CEL);
+  }
+  drawBackWallDeco(f);
+}
+
+// minimapa no canto (tela) + setas para a saída e para os últimos inimigos
+function drawMinimapa() {
+  if (!MAPA.ok || !MAPA.mini) return;
+  const s = 3, mw = MAPA.mini.width, mh = MAPA.mini.height, x0 = W - mw - 18, y0 = 16;
+  const P = (x, y) => [x0 + (x - ROOM.x) / CEL * s, y0 + (y - ROOM.y) / CEL * s];
+  g.save();
+  g.fillStyle = 'rgba(13,9,7,0.62)'; g.fillRect(x0 - 6, y0 - 6, mw + 12, mh + 12);
+  g.strokeStyle = '#c9a44c'; g.lineWidth = 2; g.strokeRect(x0 - 6, y0 - 6, mw + 12, mh + 12);
+  g.drawImage(MAPA.mini, x0, y0);
+  const aberta = sala.saida !== 'fechada';
+  let [dx, dy] = P(DOOR.x, DOOR.y);
+  g.fillStyle = aberta ? '#ffd36a' : '#6a5a40'; g.fillRect(dx - 4, dy - 2, 8, 5);
+  for (const e of todosInimigos()) {
+    if (isDown(e) || e.dead || e.morto) continue;
+    const [ex, ey] = P(e.x, e.y); g.fillStyle = e.dorme ? '#8a3a30' : '#e04a3a'; g.fillRect(ex - 1.5, ey - 1.5, 3, 3);
+  }
+  const [px, py] = P(player.x, player.y);
+  g.fillStyle = '#f3e7c8'; g.strokeStyle = CONT; g.lineWidth = 1.5; g.beginPath(); g.arc(px, py, 3, 0, 7); g.fill(); g.stroke();
+  g.restore();
+
+  // setas na borda da tela
+  const seta = (wx, wy, cor, texto) => {
+    const sx = wx - cam.x, sy = wy - cam.y, m = 46;
+    if (sx > m && sx < W - m && sy > m && sy < H - m) return;
+    const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx);
+    const k = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
+    const ax = cx + Math.cos(a) * k, ay = cy + Math.sin(a) * k, pul = 1 + Math.sin(performance.now() / 160) * 0.12;
+    g.save(); g.translate(ax, ay); g.rotate(a); g.scale(pul, pul);
+    g.fillStyle = cor; g.strokeStyle = CONT; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(18, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+    if (texto) {
+      g.save(); g.font = 'bold 15px Georgia'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = CONT; g.fillStyle = cor;
+      const tx = ax - Math.cos(a) * 34, ty = ay - Math.sin(a) * 26 + 5;
+      g.strokeText(texto, tx, ty); g.fillText(texto, tx, ty); g.restore();
+    }
+  };
+  if (aberta) seta(DOOR.x, DOOR.y - 40, '#ffd36a', 'SAÍDA');
+  else if (sala.fila.length === 0) {
+    const vivosAgora = todosInimigos().filter(e => !isDown(e) && !e.dead && !e.morto);
+    if (vivosAgora.length && vivosAgora.length <= 2) for (const e of vivosAgora) seta(e.x, e.y - 60, '#e04a3a', '');
   }
 }
 

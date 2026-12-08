@@ -49,7 +49,7 @@ function sfxTom(t, tipo, f0, f1, pico, d, eco = 1) {
 }
 // "ting" metálico: parciais inarmônicas (latão, aço)
 function sfxMetal(t, f, pico, d, eco = 0.6) {
-  for (const [r, v] of [[1, 1], [2.76, 0.5], [5.4, 0.28], [8.9, 0.12]]) sfxTom(t, 'sine', f * r, f * r * 0.995, pico * v, d / Math.sqrt(r), eco);
+  for (const [r, v] of [[1, 1], [2.76, 0.5], [5.4, 0.28], [8.9, 0.12]]) if (f * r < 20000) sfxTom(t, 'sine', f * r, f * r * 0.995, pico * v, d / Math.sqrt(r), eco);
 }
 // clique mecânico curto (cão, gatilho, tambor)
 function sfxClique(t, f, pico) { sfxRuido(t, 'bandpass', f, 6, pico, 0.025, 0, 0.3); sfxMetal(t, f * 0.9, pico * 0.25, 0.05, 0.2); }
@@ -140,6 +140,28 @@ function sfx(nome, forca = 1) {
     case 'quique':         // granada batendo no chão
       sfxMetal(t, 1400 + Math.random() * 500, 0.22 * forca, 0.12, 0.4); sfxRuido(t, 'lowpass', 900, 1, 0.3 * forca, 0.06, 0, 0.3);
       break;
+    case 'escopeta':       // escopeta de dois canos: estouro largo, chumbo espalhando, eco grande
+      sfxRuido(t, 'highpass', 1400, 0.6, 1.0 * forca, 0.05, 0, 0.8);
+      sfxRuido(t, 'lowpass', 3000, 0.7, 1.2 * forca, 0.4, 200, 1.8);
+      sfxTom(t, 'sine', 140, 40, 1.1 * forca, 0.35, 1);
+      for (let i = 0; i < 4; i++) sfxRuido(t + 0.01 + i * 0.012, 'bandpass', 2500 + i * 700, 3, 0.25 * forca, 0.05, 0, 0.4);
+      break;
+    case 'pump':           // "chk-chk": a telha da escopeta indo e voltando
+      sfxClique(t, 1800, 0.5 * forca); sfxRuido(t + 0.02, 'bandpass', 900, 2, 0.3 * forca, 0.08, 0, 0.3);
+      sfxClique(t + 0.17, 2300, 0.55 * forca); sfxRuido(t + 0.19, 'bandpass', 1300, 2, 0.3 * forca, 0.06, 0, 0.3);
+      break;
+    case 'radio-dano':     // tiro no rádio: estalo de madeira + chiado de estática
+      sfxRuido(t, 'bandpass', 700, 2, 0.4 * forca, 0.06, 0, 0.4);
+      sfxRuido(t, 'highpass', 3500, 0.6, 0.35 * forca, 0.18, 0, 0.2);
+      sfxTom(t, 'square', 880 * v, 300, 0.08 * forca, 0.15, 0.2);
+      break;
+    case 'radio-morte': {  // o rádio quebra: estática alta que some, um "uóóóm" descendo, molas
+      sfxRuido(t, 'highpass', 2500, 0.5, 0.6 * forca, 1.2, 600, 0.6);
+      sfxTom(t, 'sawtooth', 660, 60, 0.18 * forca, 1.0, 0.5);
+      sfxRuido(t, 'lowpass', 1200, 0.8, 0.6 * forca, 0.25, 0, 1);
+      for (let i = 0; i < 5; i++) sfxMetal(t + 0.1 + Math.random() * 0.5, 600 + Math.random() * 900, 0.12 * forca, 0.25, 0.4);
+      break;
+    }
     case 'clang':          // bala batendo no casco de ferro da bomba
       sfxMetal(t, 520 * v, 0.45 * forca, 0.35, 0.6); sfxClique(t, 2400, 0.35 * forca);
       break;

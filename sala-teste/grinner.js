@@ -172,7 +172,10 @@ function updateEnemies(dt) {
     e.x += e.kx * dt; e.y += e.ky * dt; e.kx *= Math.exp(-dt * 10); e.ky *= Math.exp(-dt * 10);
     const dx = player.x - e.x, dy = player.y - e.y, dist = Math.hypot(dx, dy) || 1;
     const alive = player.hp > 0;
-    if (e.state === 'spawn') { if (e.t > 0.8) { e.state = 'walk'; e.t = 0; } }
+    if (e.state === 'spawn') { if (e.t > 0.8) { e.state = e.dorme ? 'idle' : 'walk'; e.t = 0; } }
+    else if (e.state === 'idle') {             // dormindo na câmara até ver o jogador (salas.js: acorda)
+      if (!window.acorda || acorda(e)) { e.state = 'walk'; e.t = 0; e.dorme = false; e.shootCd = Math.max(e.shootCd, 0.9); popups.push({ x: e.x, y: e.y - 210, t: 0, text: 'hee hee!' }); }
+    }
     else if (e.state === 'walk') {
       e.dir = stickyDir(e.dir, dx, dy);
       e.shootCd -= dt; e.meleeCd = Math.max(0, e.meleeCd - dt);
@@ -231,7 +234,7 @@ function updateEnemies(dt) {
     for (const e of grinners) {
       if (isDown(e) || e.state === 'spawn') continue;
       if (Math.abs(b.x - e.x) < 36 && b.y > e.y - 170 && b.y < e.y - 10) {
-        b.dead = true; e.hp--; e.hitT = 0.12;
+        b.dead = true; e.hp--; e.hitT = 0.12; e.dorme = false; if (e.state === 'idle') { e.state = 'walk'; e.t = 0; }
         const a = Math.atan2(b.vy, b.vx); e.kx += Math.cos(a) * 140; e.ky += Math.sin(a) * 90;
         for (let k = 0; k < 6; k++) { const d = newDrop(b.x, e.y, a + (Math.random() - .5) * 1.2, 80 + Math.random() * 160, 60 + Math.random() * 120, 2 + Math.random() * 4); d.z = e.y - b.y; inkDrops.push(d); }
         if (e.hp <= 0) killGrinner(e, a, b.y < e.y - 105);
@@ -246,7 +249,8 @@ function updateEnemies(dt) {
     b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 7) b.trail.shift();
     if (Math.hypot(b.x - player.x, b.y - (player.y - 60)) < 26 && !player.invuln && player.hurtT <= 0 && player.hp > 0) { b.dead = true; hurtPlayer(b, 1); }
     if ((window.balaBateu ? balaBateu(b, dt) : (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30)) || b.t > 4) {
-      b.dead = true; inkSplat(Math.max(ROOM.x, Math.min(ROOM.x + ROOM.w, b.x)), Math.max(ROOM.y, Math.min(ROOM.y + ROOM.h, b.y)), 7);
+      b.dead = true; if (b.radio) { for (let k = 0; k < 3; k++) puffs.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 80, t: 0, life: 0.25, star: true }); continue; }
+      inkSplat(Math.max(ROOM.x, Math.min(ROOM.x + ROOM.w, b.x)), Math.max(ROOM.y, Math.min(ROOM.y + ROOM.h, b.y)), 7);
     }
   }
   remove(enemyBullets);
@@ -367,6 +371,11 @@ function enemyDrawItems() {
 
 function drawInkDrops() {
   for (const b of enemyBullets) {    // bala de tinta do Grinner
+    if (b.radio) {                    // chumbinho de escopeta do Rádio
+      for (let i = 0; i < b.trail.length; i++) { const p = b.trail[i]; g.fillStyle = `rgba(255,200,90,${i / b.trail.length * 0.5})`; g.beginPath(); g.arc(p.x, p.y, 1 + i * 0.6, 0, 7); g.fill(); }
+      g.fillStyle = '#e0b04a'; g.strokeStyle = '#0d0907'; g.lineWidth = 2.5; g.beginPath(); g.arc(b.x, b.y, 6, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#fff2c0'; g.beginPath(); g.arc(b.x - 2, b.y - 2, 1.8, 0, 7); g.fill(); continue;
+    }
     for (let i = 0; i < b.trail.length; i++) { const p = b.trail[i]; g.fillStyle = `rgba(20,14,12,${i / b.trail.length * 0.6})`; g.beginPath(); g.arc(p.x, p.y, 2 + i * 0.8, 0, 7); g.fill(); }
     g.fillStyle = '#16100d'; g.strokeStyle = '#efe3c4'; g.lineWidth = 3;
     g.beginPath(); g.arc(b.x, b.y, 8, 0, 7); g.fill(); g.stroke();
@@ -388,5 +397,5 @@ function drawEnemyHud() {
     if (on) { g.fillStyle = '#ffb347'; g.beginPath(); g.ellipse(x, y - 18, 5, 9, 0, 0, 7); g.fill(); g.stroke(); }
   }
   g.fillStyle = 'rgba(243,231,200,0.7)'; g.font = '15px Georgia'; g.textAlign = 'left';
-  g.fillText('tecla 0: chamar o Grinner · tecla 9: chamar o Pavio', 24, H - 100);
+  if (!(window.TOQUE && TOQUE.ativo)) g.fillText('tecla 0: Grinner · 9: Pavio · 8: Rádio', 24, H - 100);
 }

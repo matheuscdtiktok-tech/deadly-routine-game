@@ -4,7 +4,9 @@
 'use strict';
 
 const W = 1280, H = 768;              // resolução lógica
-const ROOM = { x: 96, y: 150, w: W - 192, h: H - 210 }; // área andável (chão)
+const ROOM = { x: 96, y: 150, w: W - 192, h: H - 210 }; // área andável (chão), em coordenadas do mundo
+const WORLD = { w: W, h: H };          // tamanho do mundo (o mapa pode ser maior que a tela)
+const cam = { x: 0, y: 0, snap: true }; // câmera: canto da tela no mundo
 const SPEED = 230;                    // px/s
 const WALK_FPS = 22;                  // 16 quadros por passada
 const AIM_FPS = 10;
@@ -121,7 +123,8 @@ async function loadAll() {
 
 // ---------- entrada ----------
 const keys = {};
-const mouse = { x: W / 2, y: H / 2, left: false, right: false, leftPressed: false };
+// sx/sy: mouse na tela; x/y: o mesmo ponto no mundo (recalculado a cada quadro pela câmera)
+const mouse = { x: W / 2, y: H / 2, sx: W / 2, sy: H / 2, left: false, right: false, leftPressed: false };
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'F3') { debug = !debug; e.preventDefault(); }
@@ -131,7 +134,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys[e.code] = false);
 function toLogical(e) {
   const r = canvas.getBoundingClientRect();
-  mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height;
+  mouse.sx = (e.clientX - r.left) * W / r.width; mouse.sy = (e.clientY - r.top) * H / r.height;
+  mouse.x = mouse.sx + cam.x; mouse.y = mouse.sy + cam.y;
 }
 addEventListener('mousemove', toLogical);
 addEventListener('mousedown', e => {
@@ -185,7 +189,18 @@ function setState(s) {
   player.state = s; player.frame = 0; player.t = 0; player.shotFired = false;
 }
 
+// câmera segue o jogador (olhando um pouco para onde a mira aponta), presa nas bordas do mundo
+function atualizarCamera(dt) {
+  let tx = player.x - W / 2 + (mouse.sx - W / 2) * 0.18, ty = player.y - 70 - H / 2 + (mouse.sy - H / 2) * 0.18;
+  tx = WORLD.w <= W ? (WORLD.w - W) / 2 : Math.max(0, Math.min(WORLD.w - W, tx));
+  ty = WORLD.h <= H ? (WORLD.h - H) / 2 : Math.max(0, Math.min(WORLD.h - H, ty));
+  const k = cam.snap ? 1 : 1 - Math.exp(-dt * 7); cam.snap = false;
+  cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+  mouse.x = mouse.sx + cam.x; mouse.y = mouse.sy + cam.y;
+}
+
 function update(dt) {
+  atualizarCamera(dt);
   pickup.t += dt;
   if (player.reloadT > 0) {
     player.reloadT -= dt;
@@ -218,12 +233,13 @@ function update(dt) {
   }
 
   // --- movimento: livre até mirando/atirando (corre atirando) ---
-  const ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  const iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  let iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  if (window.TOQUE && TOQUE.ativo && (TOQUE.mx || TOQUE.my)) { ix = TOQUE.mx; iy = TOQUE.my; }   // toque.js: analógico
   const moving = !!(ix || iy);
   const combat = armed && !reloading && (aiming || player.aimHold > 0 || player.state === 'shot');
   const spd = combat ? SPEED * 0.88 : SPEED;
-  const len = Math.hypot(ix, iy) || 1;
+  const len = Math.max(1, Math.hypot(ix, iy));
   const k = 1 - Math.exp(-dt * 18);     // aceleração suave
   player.vx += (ix / len * spd - player.vx) * k; player.vy += (iy / len * spd - player.vy) * k;
   if (Math.abs(player.vx) < 1) player.vx = 0; if (Math.abs(player.vy) < 1) player.vy = 0;
@@ -292,6 +308,7 @@ function update(dt) {
 function startRoll() {
   let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   let iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  if (window.TOQUE && TOQUE.ativo && (TOQUE.mx || TOQUE.my)) { ix = TOQUE.mx; iy = TOQUE.my; }
   if (ix || iy) player.dir = dirIndex(ix, iy);
   const a = player.dir * Math.PI / 8;   // direção exata do sprite escolhido
   player.rollDx = Math.sin(a); player.rollDy = Math.cos(a);
@@ -325,6 +342,7 @@ function dust(x, y, n) {
 function updateWorld(dt) {
   if (window.updateEnemies) updateEnemies(dt);   // grinner.js
   if (window.updateBombas) updateBombas(dt);     // bomba.js: o Pavio
+  if (window.updateRadios) updateRadios(dt);     // radio.js: o Rádio
   if (window.updateItens) updateItens(dt);       // itens.js: vida, granadas
   if (window.updateRooms) updateRooms(dt);       // salas.js: portas e troca de sala
   // --- pegar arma ---
@@ -340,7 +358,7 @@ function updateWorld(dt) {
     b.trail.push({ x: b.x, y: b.y }); if (b.trail.length > 6) b.trail.shift();
     if (window.balaBateu ? balaBateu(b, dt) : (b.x < 40 || b.x > W - 40 || b.y < 70 || b.y > H - 30)) {
       b.dead = true;   // parede, obstáculo ou fora da sala
-      for (let i = 0; i < 6; i++) puffs.push({ x: Math.max(40, Math.min(W - 40, b.x)), y: Math.max(20, Math.min(H - 30, b.y)), vx: (Math.random() - .5) * 160, vy: (Math.random() - .5) * 160, t: 0, life: 0.35 });
+      for (let i = 0; i < 6; i++) puffs.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 160, vy: (Math.random() - .5) * 160, t: 0, life: 0.35 });
     }
   }
   remove(bullets);
@@ -394,17 +412,20 @@ function dropCasings(n) {
 let shake = 0;
 const floorCanvas = document.createElement('canvas');
 function buildRoom() {
-  floorCanvas.width = W; floorCanvas.height = H;
+  floorCanvas.width = WORLD.w; floorCanvas.height = WORLD.h;
   const f = floorCanvas.getContext('2d');
+  const MAPA = window.MAPA && window.MAPA.ok;           // salas.js: mini-dungeon (câmaras + corredores)
   const L = window.ROOM_LOOK || { wall: '#3a2a1f', stripe: '#2b1e16', base: '#5a4330', floor: [122, 96, 70], seam: '#3d2c20' };
-  f.fillStyle = '#1a120c'; f.fillRect(0, 0, W, H);
-  // parede do fundo (lambri)
+  f.fillStyle = '#1a120c'; f.fillRect(0, 0, WORLD.w, WORLD.h);
+  // parede do fundo (lambri) — só na sala antiga, de um retângulo
   const wt = ROOM.y - 110;               // topo da parede do fundo
+  if (!MAPA) {
   f.fillStyle = L.wall; f.fillRect(ROOM.x - 30, wt, ROOM.w + 60, ROOM.y - wt);
   f.fillStyle = L.stripe;
   for (let x = ROOM.x - 30; x < ROOM.x + ROOM.w + 30; x += 64) f.fillRect(x, wt + 20, 6, ROOM.y - wt - 30);
   if (window.drawBackWallDeco) drawBackWallDeco(f);
   f.fillStyle = L.base; f.fillRect(ROOM.x - 30, ROOM.y - 22, ROOM.w + 60, 10);
+  }
   // chão: tábuas, ladrilho xadrez ou pedra (sorteado por sala)
   if (L.piso === 'xadrez' || L.piso === 'pedra') drawTileFloor(f, L);
   else for (let y = ROOM.y; y < ROOM.y + ROOM.h; y += 32) {
@@ -418,16 +439,18 @@ function buildRoom() {
     }
   }
   // bordas grossas pretas (estilo cartoon)
-  f.lineWidth = 8; f.strokeStyle = '#0d0907';
-  f.strokeRect(ROOM.x - 4, ROOM.y - 4, ROOM.w + 8, ROOM.h + 8);
-  f.strokeRect(ROOM.x - 34, wt - 4, ROOM.w + 68, ROOM.y - wt + 8);
+  if (MAPA) desenharMapa(f, L);          // paredes, faces com papel de parede e quadros
+  else {
+    f.lineWidth = 8; f.strokeStyle = '#0d0907';
+    f.strokeRect(ROOM.x - 4, ROOM.y - 4, ROOM.w + 8, ROOM.h + 8);
+    f.strokeRect(ROOM.x - 34, wt - 4, ROOM.w + 68, ROOM.y - wt + 8);
+  }
   if (window.drawObstacleShadows) drawObstacleShadows(f);
-  // vinheta
-  const vcx = ROOM.x + ROOM.w / 2, vcy = ROOM.y + ROOM.h / 2;
-  const vg = f.createRadialGradient(vcx, vcy, 200, vcx, vcy, 760);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,2,0.75)');
-  f.fillStyle = vg; f.fillRect(0, 0, W, H);
 }
+// vinheta fixa na tela (desenhada por cima do mundo)
+const vinheta = document.createElement('canvas'); vinheta.width = W; vinheta.height = H;
+{ const v = vinheta.getContext('2d'), vg = v.createRadialGradient(W / 2, H / 2, 240, W / 2, H / 2, 760);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,2,0.7)'); v.fillStyle = vg; v.fillRect(0, 0, W, H); }
 
 // piso de ladrilhos (xadrez) ou de pedras irregulares
 function drawTileFloor(f, L) {
@@ -528,14 +551,7 @@ function drawBullets() {
 function drawHud() {
   if (window.drawEnemyHud) drawEnemyHud();
   if (window.drawItensHud) drawItensHud();
-  g.font = 'bold 20px Georgia'; g.textAlign = 'center';
-  for (const p of popups) {
-    const k = p.t / 1.1;
-    g.globalAlpha = 1 - k; g.font = (p.big ? 'bold 30px' : 'bold 18px') + ' Georgia';
-    g.lineWidth = 5; g.strokeStyle = '#0d0907'; g.fillStyle = '#f3e7c8';
-    g.strokeText(p.text, p.x, p.y - k * 30); g.fillText(p.text, p.x, p.y - k * 30);
-  }
-  g.globalAlpha = 1; g.textAlign = 'left';
+  g.textAlign = 'left';
   if (player.hasGun) {
     // tambor do revólver: 6 câmaras
     const cx = W - 90, cy = H - 70;
@@ -548,13 +564,28 @@ function drawHud() {
     }
     if (player.reloadT > 0) { g.fillStyle = '#f3e7c8'; g.font = '16px Georgia'; g.fillText('recarregando…', W - 210, H - 120); }
   }
-  // mira
+  // mira (na tela)
+  if (window.TOQUE && TOQUE.ativo && !TOQUE.mirando) return drawDebug();
   const aiming = player.hasGun && mouse.right;
+  const mx = mouse.sx, my = mouse.sy;
   g.strokeStyle = aiming ? '#e8443a' : '#f3e7c8'; g.lineWidth = 3;
   const r = aiming ? 10 : 14;
-  g.beginPath(); g.arc(mouse.x, mouse.y, r, 0, 7); g.stroke();
-  g.beginPath(); g.moveTo(mouse.x - r - 6, mouse.y); g.lineTo(mouse.x - r + 3, mouse.y); g.moveTo(mouse.x + r - 3, mouse.y); g.lineTo(mouse.x + r + 6, mouse.y);
-  g.moveTo(mouse.x, mouse.y - r - 6); g.lineTo(mouse.x, mouse.y - r + 3); g.moveTo(mouse.x, mouse.y + r - 3); g.lineTo(mouse.x, mouse.y + r + 6); g.stroke();
+  g.beginPath(); g.arc(mx, my, r, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(mx - r - 6, my); g.lineTo(mx - r + 3, my); g.moveTo(mx + r - 3, my); g.lineTo(mx + r + 6, my);
+  g.moveTo(mx, my - r - 6); g.lineTo(mx, my - r + 3); g.moveTo(mx, my + r - 3); g.lineTo(mx, my + r + 6); g.stroke();
+  drawDebug();
+}
+function drawPopups() {
+  g.textAlign = 'center';
+  for (const p of popups) {
+    const k = p.t / 1.1;
+    g.globalAlpha = 1 - k; g.font = (p.big ? 'bold 30px' : 'bold 18px') + ' Georgia';
+    g.lineWidth = 5; g.strokeStyle = '#0d0907'; g.fillStyle = '#f3e7c8';
+    g.strokeText(p.text, p.x, p.y - k * 30); g.fillText(p.text, p.x, p.y - k * 30);
+  }
+  g.globalAlpha = 1; g.textAlign = 'left';
+}
+function drawDebug() {
   if (debug) {
     g.fillStyle = '#0f0'; g.font = '14px monospace';
     g.fillText(`state=${player.state} dir=${DIRS[player.dir]} frame=${player.frame} gun=${player.hasGun} ammo=${player.ammo}`, 10, 20);
@@ -563,7 +594,9 @@ function drawHud() {
 
 function draw() {
   g.save();
+  g.fillStyle = '#0d0907'; g.fillRect(0, 0, W, H);
   if (shake > 0) { g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= 0.8; if (shake < 0.3) shake = 0; }
+  g.translate(-Math.round(cam.x), -Math.round(cam.y));   // mundo → tela
   g.drawImage(floorCanvas, 0, 0);
   if (window.drawDoors) drawDoors();
   // ordena por y: ícone e jogador
@@ -571,6 +604,7 @@ function draw() {
   if (window.enemyDrawItems) items.push(...enemyDrawItems());
   if (window.obstacleDrawItems) items.push(...obstacleDrawItems());
   if (window.bombaDrawItems) items.push(...bombaDrawItems());
+  if (window.radioDrawItems) items.push(...radioDrawItems());
   if (window.itensDrawItems) items.push(...itensDrawItems());   // salas.js: caixas, paredes, lápides…
   items.sort((a, b) => a.y - b.y);
   drawCasings();
@@ -582,10 +616,14 @@ function draw() {
   const lx = player.x, ly = player.y - 120;
   const lg = g.createRadialGradient(lx, ly, 30, lx, ly, 520);
   lg.addColorStop(0, 'rgba(255,200,120,0.10)'); lg.addColorStop(0.5, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(5,2,0,0.45)');
-  g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  g.fillStyle = lg; g.fillRect(cam.x - 20, cam.y - 20, W + 40, H + 40);
   drawFlashes();
+  drawPopups();
   g.restore();
+  g.drawImage(vinheta, 0, 0);
+  if (window.drawMinimapa) drawMinimapa();         // salas.js
   drawHud();
+  if (window.drawToque) drawToque();               // toque.js: controles na tela do celular
   if (window.drawRoomOverlay) drawRoomOverlay();   // escurece na troca de sala
 }
 

@@ -70,6 +70,7 @@ function explosao(x0, y0, op = {}) {
     killGrinner(gr, Math.atan2(gr.y - e.y, gr.x - e.x), Math.random() < 0.5);
   }
   for (const b of bombas) if (!b.dead && b !== op.fonte && b.state !== 'spawn' && dist(b) < raio + 30) acender(b, 0.15 + Math.random() * 0.1);   // em cadeia
+  if (window.radioExplosao) radioExplosao(e.x, e.y, raio);   // radio.js
   if (window.aoExplodir) aoExplodir(e.x, e.y, raio, op.fonte);   // itens.js: barris explosivos e granadas no chão
 }
 
@@ -87,6 +88,8 @@ function updateBombas(dt) {
       }
       continue;
     }
+    if (e.state === 'walk' && e.dorme && !(window.acorda && acorda(e)) && e.hitT <= 0) { e.walkT += dt * 0.6; continue; }   // cochilando
+    if (e.state === 'walk' && e.dorme) { e.dorme = false; popups.push({ x: e.x, y: e.y - 120, t: 0, text: 'tic-tac!' }); }
     if (e.state === 'walk' || e.state === 'armada') {
       const sp = e.state === 'armada' ? BB_SPEED_ARMADA : BB_SPEED;
       if (player.hp > 0 && dist > 34) {

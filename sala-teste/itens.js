@@ -16,9 +16,9 @@ function sortearItens(n) {
   const quer = [];
   if (n === 1) quer.push('granada');                         // a 1ª sala sempre ensina a granada
   else {
-    if (Math.random() < 0.45) quer.push('vida');
-    if (Math.random() < 0.5) quer.push('granada');
-    if (Math.random() < 0.15) quer.push(pick(['vida', 'granada']));
+    if (Math.random() < 0.65) quer.push('vida');               // dungeons maiores: mais coisas pelo caminho
+    if (Math.random() < 0.7) quer.push('granada');
+    if (Math.random() < 0.35) quer.push(pick(['vida', 'granada']));
   }
   const d = bfs(celula(sala.inicio.x, sala.inicio.y)), cand = [];
   for (let i = 0; i < d.length; i++) {

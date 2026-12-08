@@ -16,8 +16,15 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - **Shift:** rolar (cambalhota na direção das setas; sem setas, para onde ele está virado)
 - **Q:** lançar granada onde está a mira (precisa ter granadas: pegue no chão das salas)
 - **F3:** debug
-- **9:** chama um Pavio (teste)
+- **9:** chama um Pavio · **8:** chama um Rádio · **0:** chama um Grinner (teste)
 - **M:** liga/desliga a música ambiente ("The Grinner's Grin", `sons/musica/`, baixinha e em loop; começa no primeiro clique ou tecla)
+
+### No celular (tela na horizontal)
+
+Os controles de toque ligam sozinhos no primeiro toque (`sala-teste/toque.js`), e o jogo tenta entrar em tela cheia, travado na horizontal. Com o celular em pé, aparece um aviso para girar.
+- **Lado esquerdo da tela:** um analógico aparece onde o dedo encosta, para andar.
+- **Lado direito:** outro analógico, para mirar. Empurrando até o fim, atira sem parar e recarrega sozinho quando o tambor esvazia.
+- **ROLAR**, **GRANADA** (mostra quantas você tem) e **tocar no tambor** do revólver para recarregar.
 
 ## Inimigos
 
@@ -32,6 +39,15 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
   - Com 3 tiros ele explode na hora, onde estiver.
   - A explosão tira 2 velinhas, mata Grinners por perto e detona outros Pavios e barris em cadeia.
   - Da sala 2 em diante, mais ou menos 1 em cada 3 inimigos é um Pavio. Código em `sala-teste/bomba.js`.
+- **O Rádio** (conceito provisório, desenhado no código): um rádio-capelinha de madeira dos anos 30.
+  - O corpo: olhos de botão com pupila de torta, um dial no lugar do nariz, o alto-falante como boca sorrindo e uma antena com bolinha.
+  - Pernas e braços de mangueira, luvas brancas e uma escopeta de dois canos.
+  - Quase não sai do lugar: fica dançando a própria musiquinha, abafada como rádio AM, com notas ♪ saindo dele.
+  - De tempos em tempos bombeia a escopeta ("chk-chk", é o aviso) e solta **4 chumbos de uma vez**, em leque.
+  - Só atira quando te enxerga. Aguenta 7 tiros; explosões tiram 5.
+  - Quando morre, se desmancha em estática, solta válvulas, botões e molas, e fica caído de lado na sala.
+  - Código em `sala-teste/radio.js`.
+- Os inimigos começam **dormindo** na câmara deles (Zzz, olhos fechados) e acordam quando te veem, quando você chega perto ou quando levam um tiro.
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
 
 ## Itens
@@ -39,21 +55,32 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 Provisórios, desenhados no código (`sala-teste/itens.js`). Algumas salas têm:
 - **Vela num pires:** devolve 2 velinhas de vida (não pega com a vida cheia).
 - **Granadas de abacaxi:** +2 no bolso (máximo 6, contador ao lado do tambor do revólver). A tecla **Q** lança uma onde está a mira, até 400 px. Ela voa em arco, quica nas paredes e obstáculos e explode depois de ~1,4 s. Se estiver perto, você também se machuca (1 velinha). A primeira sala sempre tem granadas.
-- **Barril explosivo:** é o barril vermelho com caveira e "PERIGO", que aparece em metade das salas. Com 2 tiros ele explode (furado, solta fumaça antes). Também explode com outras explosões, em cadeia. Some da sala depois.
+- **Barril explosivo:** é o barril vermelho com caveira e "PERIGO", que aparece em quase metade das câmaras. Com 2 tiros ele explode (furado, solta fumaça antes). Também explode com outras explosões, em cadeia. Some da sala depois.
 
-## Salas
+## Salas (mini-dungeons)
 
-Toda sala é sorteada na hora, inclusive a primeira, então cada jogada é diferente:
-- **tamanho:** de 18×11 a 34×17 células de 32 px;
-- **visual:** cores (6 paletas, nunca a mesma da sala anterior), piso (tábuas, ladrilho xadrez ou pedra) e quadros de retratos sorridentes na parede;
-- **paredes:** cantos fechados (salas em L ou T) e paredes internas, presas na lateral ou soltas no meio;
-- **obstáculos:** cada sala tem um tema (depósito, cemitério ou salão), com caixas, barris, caixões, fileiras de lápides, pilares e candelabros acesos;
-- **portas:** a de entrada e a de saída ficam em lugares diferentes;
-- **inimigos:** a quantidade de Grinners cresce com o número da sala e é limitada pelo tamanho dela (até 8). Na sala 1, 1 ou 2 aparecem quando você pega o revólver.
+Cada sala é uma pequena dungeon sorteada na hora, inclusive a primeira, então cada jogada é diferente:
+- **formato:**
+  - várias **câmaras** de tamanhos sorteados, ligadas por **corredores** largos (às vezes em cotovelo);
+  - as câmaras ficam numa grade de 2×1 até 3×2 (às vezes falta um canto e o mapa fica em L);
+  - a sala 1 é pequena (2 a 4 câmaras) e as seguintes têm 4 a 6;
+  - as ligações formam uma árvore aleatória, às vezes com um laço;
+- **câmera:** segue você, adiantando um pouco para onde você mira;
+- **minimapa:** fica no canto de cima e mostra você, os inimigos (vermelho escuro = dormindo) e a porta de saída (dourada quando abre). Quando a saída abre, uma seta "SAÍDA" na borda da tela aponta para ela. Quando faltam só 1 ou 2 inimigos, setas vermelhas mostram onde eles estão;
+- **visual:**
+  - cores (6 paletas, nunca a mesma da sala anterior) e piso (tábuas, ladrilho xadrez ou pedra);
+  - paredes com papel de parede, rodapé e moldura;
+  - quadros de retratos sorridentes nas paredes das câmaras;
+- **obstáculos:** cada câmara tem seu tema (depósito, cemitério ou salão), com caixas, barris, caixões, fileiras de lápides, pilares e candelabros acesos;
+- **portas:** você chega pela porta de baixo da câmara mais baixa. A saída fica na câmara mais longe da chegada;
+- **inimigos:** cada câmara tem os seus, menos a da chegada.
+  - Na sala 1, cada câmara tem 1, e eles aparecem quando você pega o revólver.
+  - Depois, cada câmara tem até 4, e a quantidade cresce com o número da sala.
+  - É uma mistura de Grinners, Pavios e Rádios.
 
-O gerador sempre confere se dá para andar da entrada até a saída e por quase toda a sala; se não der, sorteia de novo. Obstáculos bloqueiam o jogador, os Grinners e as balas (as suas e as deles). Os Grinners contornam as paredes por uma grade de caminhos e só atiram quando enxergam você.
+O gerador sempre confere se dá para andar da entrada até a saída e por quase toda a dungeon; se não der, sorteia de novo. Paredes e obstáculos bloqueiam o jogador, os inimigos e as balas. Os inimigos contornam as paredes por uma grade de caminhos, atravessando os corredores, e só atiram quando enxergam você.
 
-Quando todos os Grinners da sala morrem, a porta do fundo se abre (rangendo, com luz vazando no chão). Entre por ela: a tela escurece e você chega na sala seguinte pela porta de baixo, que bate atrás de você. Se você morrer, os Grinners que faltavam matar voltam e a porta continua fechada. Código em `sala-teste/salas.js`.
+Quando todos os inimigos da dungeon morrem, a porta de saída se abre, rangendo e com luz vazando no chão. Entre por ela: a tela escurece e você chega na dungeon seguinte, cuja porta bate atrás de você. Se você morrer, os inimigos que faltavam voltam para as câmaras deles e a porta continua fechada. Código em `sala-teste/salas.js`.
 
 ## Sons do revólver
 
