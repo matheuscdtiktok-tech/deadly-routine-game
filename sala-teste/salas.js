@@ -179,6 +179,7 @@ function pontoInicial() { return { x: sala.inicio.x, y: sala.inicio.y }; }
 function sortearInimigos(n) { return ri(1, Math.min(4, 1 + Math.ceil(n / 2))); }
 function inimigosIniciais() { sala.fila = montarFila(1); sala.spawnT = 0; }
 function montarFila(n) {
+  if (window.CH_SALA && n === CH_SALA) return [];          // chefe.js: na arena só tem o chefe
   const f = [], cams = MAPA.camaras.map((_, i) => i).filter(i => i !== MAPA.ent);
   for (const c of cams) {
     const k = n === 1 ? 1 : sortearInimigos(n);
@@ -231,9 +232,11 @@ function gerarSala(n) {
   window.ROOM_LOOK = Object.assign({}, LOOKS[li], { piso: pick(PISOS) });
 
   for (let tent = 0; tent < 80; tent++) {
-    const formas = n === 1 ? [[2, 1], [1, 2], [2, 2]] : n < 3 ? [[2, 2], [3, 2], [2, 2]] : [[2, 2], [3, 2], [2, 3], [3, 2]];
+    // sala do chefe (chefe.js define CH_SALA): antessala embaixo + arena grande em cima
+    const chefe = !!(window.CH_SALA && n === CH_SALA), mw = chefe ? 38 : MW, mh = chefe ? 25 : MH;
+    const formas = chefe ? [[1, 2]] : n === 1 ? [[2, 1], [1, 2], [2, 2]] : n < 3 ? [[2, 2], [3, 2], [2, 2]] : [[2, 2], [3, 2], [2, 3], [3, 2]];
     const [mx, my] = pick(formas);
-    const cols = mx * MW + 2, rows = my * MH + 2;
+    const cols = mx * mw + 2, rows = my * mh + 2;
     ROOM.x = 64; ROOM.y = 64; ROOM.w = cols * CEL; ROOM.h = rows * CEL;
     WORLD.w = ROOM.w + 128; WORLD.h = ROOM.h + 128;
     const sol = new Uint8Array(cols * rows).fill(1);
@@ -247,8 +250,8 @@ function gerarSala(n) {
       const tira = pick(cantos); quadras = quadras.filter(q => q !== tira);
     }
     const cams = quadras.map(q => {
-      const w = ri(10, MW - 5), h = ri(7, MH - 6);
-      const c0 = 1 + q.i * MW + ri(2, MW - w - 3), r0 = 1 + q.j * MH + ri(3, MH - h - 3);
+      const w = chefe ? (q.j === 0 ? 32 : ri(10, 13)) : ri(10, MW - 5), h = chefe ? (q.j === 0 ? 18 : ri(6, 8)) : ri(7, MH - 6);
+      const c0 = 1 + q.i * mw + ri(2, mw - w - 3), r0 = 1 + q.j * mh + ri(3, mh - h - 3);
       return { i: q.i, j: q.j, c0, r0, c1: c0 + w, r1: r0 + h, viz: [] };
     });
     const achar = (i, j) => cams.find(c => c.i === i && c.j === j);
@@ -329,10 +332,10 @@ function gerarSala(n) {
       obst.push(Object.assign({ x0: x + fp[0], y0: y + fp[1], x1: x + fp[0] + fp[2], y1: y + fp[1] + fp[3] }, { tipo, h }));
     };
     for (const cm of cams) {
-      const tema = pick(Object.keys(TEMAS)), area = (cm.c1 - cm.c0) * (cm.r1 - cm.r0);
-      const total = ri(2, 3 + Math.round(area / 45));
+      const tema = pick(Object.keys(TEMAS)), area = (cm.c1 - cm.c0) * (cm.r1 - cm.r0), arena = chefe && cm === sai;
+      const total = arena ? 4 : ri(2, 3 + Math.round(area / 45));
       for (let k = 0; k < total; k++) {
-        const nome = Math.random() < 0.75 ? pick(TEMAS[tema]) : pick(Object.keys(PROPS));
+        const nome = arena ? 'pilar' : Math.random() < 0.75 ? pick(TEMAS[tema]) : pick(Object.keys(PROPS));   // arena: só pilares
         const P = PROPS[nome];
         const fileira = nome === 'lapide' && Math.random() < 0.6 ? ri(2, 3) : 1;
         for (let t = 0; t < 20; t++) {
@@ -365,7 +368,7 @@ function gerarSala(n) {
     if (alcanca < livres * 0.97) continue;
 
     // deu certo
-    Object.assign(MAPA, { ok: true, cols, rows, sol, ent: cams.indexOf(ent), sai: cams.indexOf(sai),
+    Object.assign(MAPA, { ok: true, cols, rows, sol, ent: cams.indexOf(ent), sai: cams.indexOf(sai), arena: chefe ? cams.indexOf(sai) : -1,
       camaras: cams.map(c => ({ c0: c.c0, r0: c.r0, c1: c.c1, r1: c.r1, x0: ROOM.x + c.c0 * CEL, y0: ROOM.y + c.r0 * CEL, x1: ROOM.x + c.c1 * CEL, y1: ROOM.y + c.r1 * CEL })) });
     sala.inicio = { x: iniX, y: iniY };
     if (n === 1) { pickup.x = ROOM.x + (pc + 0.5) * CEL; pickup.y = ROOM.y + (pr + 0.5) * CEL + 10; }
