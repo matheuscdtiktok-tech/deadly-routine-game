@@ -31,4 +31,4 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - `inimigos/`: sprites dos inimigos (16 direções; lado oeste espelhado do leste)
 - `itens/`: ícones de itens
 
-Depois de trocar sprites, rode `sala-teste/gerar-dados.ps1` para atualizar `sala-teste/sprites-data.js`.
+Depois de trocar sprites, rode `sala-teste/gerar-dados.ps1` para atualizar `sala-teste/sprites-data.js` e depois `sala-teste/empacotar.ps1`, que junta cada animação numa folha só (`folha.png` na pasta dela) e gera `sala-teste/folhas.js`. O jogo carrega só as folhas (~24 arquivos em vez de ~4500 PNGs soltos, que faziam o GitHub Pages bloquear o site com "Rate limit exceeded"); sem a folha ele volta para os PNGs soltos.

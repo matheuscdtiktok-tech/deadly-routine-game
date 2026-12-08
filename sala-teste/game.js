@@ -46,13 +46,35 @@ function loadImg(src) {
 // assim o jogo roda abrindo o index.html direto, sem servidor.
 const DATA = window.SPRITE_DATA || {};
 
-// anim[dir] = { frames: [img], ax, ay, flash }
+// Cada animação vem numa folha só (folha.png, gerada por empacotar.ps1): 16 linhas de direções x n quadros,
+// com a borda transparente cortada. Um quadro é { img, sx, sy, ox, oy, width, height } e se desenha com blit().
+// Sem folha, cai para os PNGs soltos (um arquivo por quadro).
+const SHEETS = window.SHEETS || {};
+const sheetCache = {};
+function blit(ctx, fr, x, y, w, h) {
+  if (!fr.img) { if (w == null) ctx.drawImage(fr, x, y); else ctx.drawImage(fr, x, y, w, h); return; }
+  const s = w == null ? 1 : w / fr.width;
+  ctx.drawImage(fr.img, fr.sx, fr.sy, fr.cw, fr.ch, x + fr.ox * s, y + fr.oy * s, fr.cw * s, fr.ch * s);
+}
+async function sheetFrames(pathFor, count) {
+  const dir = pathFor(DIRS[0], 0).replace(/\/south(\/0)?\.png$/, '');
+  const m = SHEETS[dir]; if (!m || m.n < count) return null;
+  const img = await (sheetCache[dir] || (sheetCache[dir] = loadImg(dir + '/folha.png')));
+  if (!img) return null;
+  const out = {};
+  DIRS.forEach((d, r) => out[d] = Array.from({ length: count }, (_, i) =>
+    ({ img, sx: i * m.cw, sy: r * m.ch, cw: m.cw, ch: m.ch, ox: m.ox, oy: m.oy, width: m.w, height: m.h })));   // width/height = quadro original: as âncoras ax/ay são nessa tela
+  return out;
+}
+
+// anim[dir] = { frames: [quadro], ax, ay, flash }
 async function loadSet(key, pathFor, count) {
   const out = {};
+  const sheet = await sheetFrames(pathFor, count);
   await Promise.all(DIRS.map(async d => {
     const info = DATA[key] && DATA[key][d];
     if (!info) return;
-    const frames = await Promise.all(Array.from({ length: count }, (_, i) => loadImg(pathFor(d, i))));
+    const frames = sheet ? sheet[d] : await Promise.all(Array.from({ length: count }, (_, i) => loadImg(pathFor(d, i))));
     if (frames.some(f => !f)) return;
     out[d] = { frames, ax: info.ax, ay: info.ay, flash: info.flash || 0, fx: info.fx, fy: info.fy,
       loop: info.loop || [0, count], tint: info.tint || [] };
@@ -441,7 +463,7 @@ function drawPlayer() {
   // parado o coice já está desenhado nos quadros do tiro; correndo, o empurrão leve faz o papel dele
   const push = STD && st === 'shot' ? 0.3 : 1;
   if (player.hurtT > 0 && Math.floor(player.hurtT * 14) % 2) g.globalAlpha = 0.35;   // pisca depois de apanhar
-  g.drawImage(im, Math.round(player.x - d.ax + rx * push), Math.round(player.y - d.ay + ry * push));
+  blit(g, im, Math.round(player.x - d.ax + rx * push), Math.round(player.y - d.ay + ry * push));
   g.globalAlpha = 1;
   if (debug) { g.strokeStyle = '#0f0'; g.strokeRect(Math.round(player.x - d.ax), Math.round(player.y - d.ay), im.width, im.height); g.fillStyle = '#f00'; g.fillRect(player.x - 2, player.y - 2, 4, 4); }
 }

@@ -290,13 +290,13 @@ function drawGrinner(e) {
     const k = Math.min(1, e.t / 0.8);
     g.fillStyle = '#0b0807'; g.beginPath(); g.ellipse(e.x, e.y, 46 * (1.2 - k * 0.4), 13, 0, 0, 7); g.fill();
     g.save(); g.beginPath(); g.rect(x - 20, y - 40, w + 40, d.ay * S + 40); g.clip();
-    g.globalAlpha = k; g.drawImage(im, x, y + (1 - k) * 160, w, h); g.restore();
+    g.globalAlpha = k; blit(g, im, x, y + (1 - k) * 160, w, h); g.restore();
     g.imageSmoothingEnabled = smooth; return;
   }
-  g.drawImage(im, x, y, w, h);
+  blit(g, im, x, y, w, h);
   if (e.hitT > 0) {                  // pisca branco, mas o sorriso continua lá
     flashCanvas.width = im.width; flashCanvas.height = im.height;
-    flashG.drawImage(im, 0, 0); flashG.globalCompositeOperation = 'source-atop';
+    blit(flashG, im, 0, 0); flashG.globalCompositeOperation = 'source-atop';
     flashG.fillStyle = 'rgba(255,250,235,0.8)'; flashG.fillRect(0, 0, im.width, im.height); flashG.globalCompositeOperation = 'source-over';
     g.drawImage(flashCanvas, x, y, w, h);
   }
