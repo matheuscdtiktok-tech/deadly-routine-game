@@ -25,6 +25,10 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
   Sons em `sons/grinner/`: `tiro1-2` no disparo, `risada1-2` na gargalhada (a animação da risada dura o som inteiro), `dano1-3` ("a!") quando leva um tiro que não mata, `morte1-2` na morte da cabeça e `fala1-2` só na morte do braço, no quadro em que ele é arrancado. (O antigo Sorridente continua em `inimigos/sorridente` e `sala-teste/inimigo.js`, fora do jogo.)
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
 
+## Sons do revólver
+
+Sintetizados na hora em `sala-teste/sons.js` (Web Audio, sem arquivos): tiro com eco de sala, "click" seco sem bala, recarga (tambor abre, balas entram, fecha e engatilha), cápsulas de latão tilintando a cada quique no chão e o revólver sendo engatilhado quando você o pega. Para trocar por gravações, basta tocar os arquivos no lugar de `sfx(...)`.
+
 ## Pastas
 
 - `sala-teste/`: protótipo jogável (HTML + JavaScript, sem dependências)

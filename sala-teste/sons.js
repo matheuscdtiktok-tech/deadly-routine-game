@@ -1,0 +1,95 @@
+// DEADLY ROUTINE — sons do revólver do jogador, sintetizados na hora (Web Audio).
+// Não precisa de arquivo: funciona até abrindo o index.html direto pelo JOGAR.bat.
+// sfx('tiro') · sfx('vazio') · sfx('abrir') · sfx('balas') · sfx('fechar') · sfx('engatilhar') · sfx('capsula', força)
+'use strict';
+
+const SFX = { ctx: null, out: null, rev: null, noise: null, ultimaCapsula: 0 };
+
+// o navegador só libera o áudio depois de um clique/tecla: cria (ou acorda) o contexto nesse momento
+function sfxCtx() {
+  if (!SFX.ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    const ac = SFX.ctx = new AC();
+    // saída: compressor (vários tiros seguidos não estouram) + um pouco de eco de sala de pedra
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ac.destination);
+    SFX.out = ac.createGain(); SFX.out.gain.value = 1.4; SFX.out.connect(comp);
+    const ir = ac.createBuffer(2, ac.sampleRate * 0.9, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2); }
+    const conv = ac.createConvolver(); conv.buffer = ir;
+    SFX.rev = ac.createGain(); SFX.rev.gain.value = 0.22; SFX.rev.connect(conv); conv.connect(comp);
+    SFX.noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const n = SFX.noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+  }
+  if (SFX.ctx.state === 'suspended') SFX.ctx.resume();
+  return SFX.ctx;
+}
+['pointerdown', 'mousedown', 'keydown'].forEach(ev => addEventListener(ev, sfxCtx, { passive: true }));
+
+// liga um nó na saída (seco + um tanto de eco)
+function sfxSaida(node, eco = 1) { node.connect(SFX.out); if (eco > 0) { const e = SFX.ctx.createGain(); e.gain.value = eco; node.connect(e); e.connect(SFX.rev); } }
+// envelope: sobe em a segundos, cai exponencialmente até sumir em d segundos
+function sfxEnv(gain, t, pico, a, d) { gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(pico, t + a); gain.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+
+// rajada de ruído filtrado (estalo, pólvora, metal batendo)
+function sfxRuido(t, tipo, freq, q, pico, d, freqFim, eco = 1) {
+  const ac = SFX.ctx, src = ac.createBufferSource(); src.buffer = SFX.noise;
+  src.playbackRate.value = 0.8 + Math.random() * 0.4;
+  const f = ac.createBiquadFilter(); f.type = tipo; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+  if (freqFim) f.frequency.exponentialRampToValueAtTime(freqFim, t + d);
+  const gn = ac.createGain(); sfxEnv(gn, t, pico, 0.001, d);
+  src.connect(f); f.connect(gn); sfxSaida(gn, eco);
+  src.start(t, Math.random() * 0.5); src.stop(t + d + 0.05);
+}
+// tom que cai de altura (o "bum" grave do tiro)
+function sfxTom(t, tipo, f0, f1, pico, d, eco = 1) {
+  const ac = SFX.ctx, o = ac.createOscillator(); o.type = tipo;
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
+  const gn = ac.createGain(); sfxEnv(gn, t, pico, 0.002, d);
+  o.connect(gn); sfxSaida(gn, eco); o.start(t); o.stop(t + d + 0.05);
+}
+// "ting" metálico: parciais inarmônicas (latão, aço)
+function sfxMetal(t, f, pico, d, eco = 0.6) {
+  for (const [r, v] of [[1, 1], [2.76, 0.5], [5.4, 0.28], [8.9, 0.12]]) sfxTom(t, 'sine', f * r, f * r * 0.995, pico * v, d / Math.sqrt(r), eco);
+}
+// clique mecânico curto (cão, gatilho, tambor)
+function sfxClique(t, f, pico) { sfxRuido(t, 'bandpass', f, 6, pico, 0.025, 0, 0.3); sfxMetal(t, f * 0.9, pico * 0.25, 0.05, 0.2); }
+
+function sfx(nome, forca = 1) {
+  const ac = sfxCtx(); if (!ac) return;
+  const t = ac.currentTime + 0.005, v = 0.92 + Math.random() * 0.16;     // cada tiro sai um pouco diferente
+  switch (nome) {
+    case 'tiro':           // revólver antigo: estalo + explosão de pólvora + "bum" grave + cauda na sala
+      sfxRuido(t, 'highpass', 2500, 0.7, 0.9 * v, 0.03, 0, 0.6);
+      sfxRuido(t, 'lowpass', 5200 * v, 0.9, 1.0, 0.28, 380, 1.4);
+      sfxTom(t, 'sine', 150 * v, 42, 1.1, 0.2, 0.5);
+      sfxTom(t, 'triangle', 90 * v, 35, 0.45, 0.32, 0.8);
+      sfxRuido(t + 0.02, 'bandpass', 700, 0.6, 0.3, 0.45, 220, 2);
+      sfxClique(t + 0.07, 3200, 0.12);                                      // o cão voltando
+      break;
+    case 'vazio':          // "click!" seco: cão batendo na câmara vazia
+      sfxClique(t, 3600, 1.2); sfxClique(t + 0.012, 2400, 0.6);
+      break;
+    case 'abrir':          // tambor destrava e gira para fora
+      sfxClique(t, 2800, 0.4);
+      sfxRuido(t + 0.04, 'bandpass', 1500, 4, 0.22, 0.12, 900, 0.5);
+      sfxMetal(t + 0.09, 1250, 0.18, 0.18);
+      break;
+    case 'balas':          // as balas novas entrando no tambor, uma a uma
+      for (let i = 0; i < 6; i++) { const ti = t + i * 0.055 + Math.random() * 0.01; sfxClique(ti, 2000 + Math.random() * 600, 0.18); sfxMetal(ti, 2300 + Math.random() * 400, 0.05, 0.06, 0.3); }
+      break;
+    case 'fechar':         // tambor fecha com um estalo e o cão é engatilhado
+      sfxClique(t, 2200, 0.55); sfxMetal(t, 900, 0.22, 0.14);
+      sfxClique(t + 0.13, 3400, 0.35); sfxClique(t + 0.17, 2600, 0.3);
+      break;
+    case 'engatilhar':     // pegou o revólver: dois cliques do cão
+      sfxClique(t, 3000, 0.45); sfxClique(t + 0.09, 2300, 0.4); sfxMetal(t + 0.09, 1100, 0.12, 0.12);
+      break;
+    case 'capsula': {      // cápsula vazia de latão quicando no chão (quanto mais forte, mais alto)
+      if (ac.currentTime - SFX.ultimaCapsula < 0.018) return;            // várias juntas não viram um chiado
+      SFX.ultimaCapsula = ac.currentTime;
+      const k = Math.max(0.15, Math.min(1, forca / 260));
+      sfxMetal(t, 3600 + Math.random() * 1800, 0.3 * k, 0.16, 0.5);
+      break;
+    }
+  }
+}

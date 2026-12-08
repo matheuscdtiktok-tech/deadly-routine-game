@@ -176,7 +176,8 @@ function aimVec() {
 }
 function reload() {
   if (!player.hasGun || player.ammo === MAG || player.reloadT > 0) return;
-  player.reloadT = RELOAD_TIME; player.casingsOut = false;
+  player.reloadT = RELOAD_TIME; player.casingsOut = false; player.roundsIn = false;
+  sfx('abrir');
 }
 
 function setState(s) {
@@ -190,7 +191,8 @@ function update(dt) {
     player.reloadT -= dt;
     // cápsulas vazias caem quando o tambor abre (~30% da animação)
     if (!player.casingsOut && player.reloadT < RELOAD_TIME * 0.7) { player.casingsOut = true; dropCasings(MAG - player.ammo); }
-    if (player.reloadT <= 0) { player.reloadT = 0; player.ammo = MAG; popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'recarregado' }); }
+    if (!player.roundsIn && player.reloadT < RELOAD_TIME * 0.5) { player.roundsIn = true; sfx('balas'); }
+    if (player.reloadT <= 0) { player.reloadT = 0; player.ammo = MAG; sfx('fechar'); popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'recarregado' }); }
   }
 
   // --- rolada (Shift) ---
@@ -231,7 +233,7 @@ function update(dt) {
   // --- disparo ---
   if (wantShot) {
     if (reloading) { /* recarregando */ }
-    else if (player.ammo <= 0) { popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'click!' }); reload(); }
+    else if (player.ammo <= 0) { popups.push({ x: player.x, y: player.y - 150, t: 0, text: 'click!' }); sfx('vazio'); reload(); }
     else if (player.fireCd <= 0) {
       player.dir = player.aimDir; player.aimHold = AIM_HOLD; player.fireCd = FIRE_CD;
       if (moving) { fire(); }             // correndo: pernas seguem, o tiro sai na hora
@@ -322,7 +324,7 @@ function updateWorld(dt) {
   if (window.updateEnemies) updateEnemies(dt);   // inimigo.js
   // --- pegar arma ---
   if (!pickup.taken && Math.hypot(player.x - pickup.x, player.y - pickup.y) < 48) {
-    pickup.taken = true; player.hasGun = true; player.ammo = MAG;
+    pickup.taken = true; player.hasGun = true; player.ammo = MAG; sfx('engatilhar');
     popups.push({ x: pickup.x, y: pickup.y - 60, t: 0, text: 'REVÓLVER!', big: true });
     for (let i = 0; i < 14; i++) puffs.push({ x: pickup.x, y: pickup.y - 10, vx: Math.cos(i / 14 * 6.28) * 120, vy: Math.sin(i / 14 * 6.28) * 120, t: 0, life: 0.45, star: true });
   }
@@ -343,7 +345,7 @@ function updateWorld(dt) {
   remove(flashes);
   for (const c of casings) {
     c.t += dt; c.vz -= 900 * dt; c.z += c.vz * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
-    if (c.z < 0) { c.z = 0; c.vz = -c.vz * 0.45; c.vx *= 0.6; c.vy *= 0.6; c.vr *= 0.6; }
+    if (c.z < 0) { if (c.vz < -60) sfx('capsula', -c.vz); c.z = 0; c.vz = -c.vz * 0.45; c.vx *= 0.6; c.vy *= 0.6; c.vr *= 0.6; }
     if (c.t > 2.2) c.dead = true;
   }
   remove(casings);
@@ -362,6 +364,7 @@ function muzzle() {
 
 function fire() {
   player.ammo--; player.recoil = 1;
+  sfx('tiro');
   const m = muzzle();
   // a bala sai do cano em direção ao cursor
   let a = player.aimAngle;
