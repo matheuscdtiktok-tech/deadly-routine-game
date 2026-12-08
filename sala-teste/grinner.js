@@ -44,7 +44,7 @@ async function loadEnemies() {
 addEventListener('keydown', e => { if ((e.code === 'Digit0' || e.code === 'Numpad0') && !e.repeat) spawnGrinner(); });
 
 function spawnGrinner() {
-  if (!G.ok) return;
+  if (!G.ok) { popups.push({ x: player.x, y: player.y - 170, t: 0, text: 'sprites do Grinner não carregaram' }); return; }
   let x, y, tries = 0;
   do { x = ROOM.x + 70 + Math.random() * (ROOM.w - 140); y = ROOM.y + 50 + Math.random() * (ROOM.h - 90); tries++; }
   while (Math.hypot(x - player.x, y - player.y) < 340 && tries < 40);
