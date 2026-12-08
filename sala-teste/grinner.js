@@ -49,7 +49,7 @@ addEventListener('keydown', e => { if ((e.code === 'Digit0' || e.code === 'Numpa
 // len = onde o som de fato termina (os arquivos têm silêncio no fim): a risada dura o mesmo que o som.
 const GR_SONS = {
   tiro:   [['tiro1', 1.32], ['tiro2', 1.69]],
-  risada: [['risada1', 2.56], ['risada2', 2.79], ['risada3', 2.64]],
+  risada: [['risada1', 2.45], ['risada2', 1.88]],
   morte:  [['morte1', 1.83], ['morte2', 2.19]],          // morte com a cabeça estourando
   fala:   [['fala1', 0.73], ['fala2', 1.69]],            // falas: só quando o braço é arrancado
 };

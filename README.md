@@ -22,7 +22,7 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
   - a cabeça estoura em tinta para todo lado, o corpo cai e dá vários espasmos (tiro na cabeça sempre dá essa);
   - um braço é arrancado e sai voando pela sala, o corpo cai vazando uma poça de tinta e dá espasmos leves.
   A rolada atravessa as balas dele.
-  Sons em `sons/grinner/`: `tiro1-2` no disparo, `risada1-3` na gargalhada (a animação da risada dura o som inteiro), `morte1-2` na morte da cabeça e `fala1-2` só na morte do braço, no quadro em que ele é arrancado. (O antigo Sorridente continua em `inimigos/sorridente` e `sala-teste/inimigo.js`, fora do jogo.)
+  Sons em `sons/grinner/`: `tiro1-2` no disparo, `risada1-2` na gargalhada (a animação da risada dura o som inteiro), `morte1-2` na morte da cabeça e `fala1-2` só na morte do braço, no quadro em que ele é arrancado. (O antigo Sorridente continua em `inimigos/sorridente` e `sala-teste/inimigo.js`, fora do jogo.)
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
 
 ## Pastas
