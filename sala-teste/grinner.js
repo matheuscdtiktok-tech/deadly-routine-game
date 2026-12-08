@@ -16,13 +16,14 @@ const GR_SHOOT_FPS = 16;           // 16 quadros: saca, mira, atira, guarda
 const GR_SHOOT_FIRE = 8;           // quadro do disparo
 const GR_LAUGH_FPS = 14;
 const GR_MELEE_FPS = 18;           // 12 quadros
-const GR_MELEE_HIT = 6;
+const GR_MELEE_HIT = 4;
 const GR_MELEE_RANGE = 96;
 const GR_MELEE_REACH = 128;
 const GR_DEATH_FPS = 16;
 const GR_TWITCH_FPS = 16;
 const GR_BULLET_SPEED = 430;
 const PLAYER_HP = 6;
+const GR_SCALE = 1.35;            // ele é alto: desenhado maior que o coveiro
 
 const grinners = [], inkDrops = [], enemyBullets = [], flyingArms = [];
 const G = {};
@@ -51,7 +52,7 @@ function spawnGrinner() {
   grinners.push({ x, y, dir: dirIndex(player.x - x, player.y - y), state: 'spawn', t: 0, hp: GR_HP, hitT: 0, kx: 0, ky: 0,
     shootCd: 1.5 + Math.random() * 1.5, meleeCd: 0.5, fired: false, hitDone: false, twitching: false, twitchWait: 1, leakT: 0 });
   for (let k = 0; k < 10; k++) inkDrops.push(newDrop(x, y - 10, Math.random() * 6.28, 60 + Math.random() * 90, 60 + Math.random() * 80, 5));
-  popups.push({ x, y: y - 170, t: 0, text: 'hee hee…' });
+  popups.push({ x, y: y - 210, t: 0, text: 'hee hee…' });
 }
 
 function newDrop(x, y, a, sp, vz, r) { return { x, y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz, r, t: 0 }; }
@@ -105,28 +106,36 @@ function killGrinner(e, a, headshot) {
     for (let k = 0; k < 60; k++) {
       const ang = Math.random() < 0.4 ? a + (Math.random() - .5) * 1.6 : Math.random() * 6.28;
       const d = newDrop(e.x, e.y, ang, 120 + Math.random() * 420, 180 + Math.random() * 280, 3 + Math.random() * 10);
-      d.z = 115; inkDrops.push(d);
+      d.z = 150; inkDrops.push(d);
     }
     inkSplat(e.x + Math.cos(a) * 24, e.y + Math.sin(a) * 12, 40);
-    popups.push({ x: e.x, y: e.y - 190, t: 0, text: 'SPLASH!', big: true });
+    popups.push({ x: e.x, y: e.y - 220, t: 0, text: 'SPLASH!', big: true });
   } else {
-    // B: um braço é arrancado e sai voando pela sala, deixando rastro de tinta
-    const f = faceVec(e), side = Math.random() < 0.5 ? -1 : 1;
-    const sx = e.x + f.y * side * 26, sy = e.y - 92;                 // ombro
-    const fa = a + side * 0.5 + (Math.random() - .5) * 0.6;
-    flyingArms.push({ x: sx, y: e.y + 4, z: 92, vx: Math.cos(fa) * (330 + Math.random() * 180), vy: Math.sin(fa) * (230 + Math.random() * 120),
-      vz: 260 + Math.random() * 160, rot: Math.random() * 6.28, vr: (Math.random() < .5 ? -1 : 1) * (10 + Math.random() * 8),
-      flip: side, landed: false, t: 0, twitchWait: 1.5 + Math.random() * 2, twitchT: 0, bend: 0 });
-    for (let k = 0; k < 24; k++) { const d = newDrop(sx, e.y, fa + (Math.random() - .5) * 1.2, 80 + Math.random() * 260, 120 + Math.random() * 200, 3 + Math.random() * 6); d.z = 92; inkDrops.push(d); }
-    e.leakX = sx - e.x; e.leakR = 10;
-    popups.push({ x: e.x, y: e.y - 190, t: 0, text: 'RIIP!', big: true });
+    // B: o braço sai voando no quadro em que o sprite o arranca (ver launchArm)
+    e.killA = a; e.armOut = false; e.leakX = 0; e.leakR = 10;
   }
+}
+
+function launchArm(e) {
+  const a = e.killA;
+  // um braço é arrancado e sai voando pela sala, deixando rastro de tinta
+  const f = faceVec(e), side = Math.random() < 0.5 ? -1 : 1;
+  const sx = e.x + f.y * side * 26, sy = e.y - 115;                 // ombro
+  const fa = a + side * 0.5 + (Math.random() - .5) * 0.6;
+  flyingArms.push({ x: sx, y: e.y + 4, z: 115, vx: Math.cos(fa) * (330 + Math.random() * 180), vy: Math.sin(fa) * (230 + Math.random() * 120),
+    vz: 260 + Math.random() * 160, rot: Math.random() * 6.28, vr: (Math.random() < .5 ? -1 : 1) * (10 + Math.random() * 8),
+    flip: side, landed: false, t: 0, twitchWait: 1.5 + Math.random() * 2, twitchT: 0, bend: 0 });
+  for (let k = 0; k < 24; k++) { const d = newDrop(sx, e.y, fa + (Math.random() - .5) * 1.2, 80 + Math.random() * 260, 120 + Math.random() * 200, 3 + Math.random() * 6); d.z = 115; inkDrops.push(d); }
+  e.leakX = sx - e.x; e.leakR = 10;
+  popups.push({ x: e.x, y: e.y - 220, t: 0, text: 'RIIP!', big: true });
 }
 
 // ---------- atualização ----------
 function updateEnemies(dt) {
   if (!G.ok) return;
   player.hurtT = Math.max(0, (player.hurtT || 0) - dt);
+  // pegou o revólver: o Grinner aparece (uma vez, logo depois de pegar)
+  if (pickup.taken && !G.pickupSpawned) { G.pickupSpawned = true; setTimeout(spawnGrinner, 600); }
 
   for (const e of grinners) {
     e.t += dt; e.hitT = Math.max(0, e.hitT - dt);
@@ -144,7 +153,7 @@ function updateEnemies(dt) {
       const f = Math.floor(e.t * GR_SHOOT_FPS);
       if (f < GR_SHOOT_FIRE - 2) e.dir = stickyDir(e.dir, dx, dy);   // ainda acompanha enquanto saca
       if (!e.fired && f >= GR_SHOOT_FIRE) { e.fired = true; grinnerFire(e); }
-      if (f >= 16) { e.state = 'laugh'; e.t = 0; popups.push({ x: e.x, y: e.y - 185, t: 0, text: 'HA HA HA!', big: true }); }
+      if (f >= 16) { e.state = 'laugh'; e.t = 0; popups.push({ x: e.x, y: e.y - 220, t: 0, text: 'HA HA HA!', big: true }); }
     } else if (e.state === 'laugh') {
       if (Math.floor(e.t * GR_LAUGH_FPS) >= 16) { e.state = 'walk'; e.t = 0; e.shootCd = 2.8 + Math.random() * 2.5; }
     } else if (e.state === 'melee') {
@@ -157,6 +166,7 @@ function updateEnemies(dt) {
       }
       if (f >= 12) { e.state = 'walk'; e.t = 0; e.meleeCd = 0.8; }
     } else if (e.state === 'dying') {
+      if (e.kind === 'B' && !e.armOut && Math.floor(e.t * GR_DEATH_FPS) >= 2) { e.armOut = true; launchArm(e); }
       if (Math.floor(e.t * GR_DEATH_FPS) >= 16) { e.state = 'dead'; e.t = 0; e.twitchWait = 0.4; }
     } else if (e.state === 'dead') {
       // A: vários espasmos; B: espasmos leves e mais espaçados
@@ -189,12 +199,11 @@ function updateEnemies(dt) {
     if (b.dead) continue;
     for (const e of grinners) {
       if (isDown(e) || e.state === 'spawn') continue;
-      const hy = e.y - 72;
-      if (Math.abs(b.x - e.x) < 34 && b.y > e.y - 150 && b.y < e.y - 10) {
+      if (Math.abs(b.x - e.x) < 36 && b.y > e.y - 170 && b.y < e.y - 10) {
         b.dead = true; e.hp--; e.hitT = 0.12;
         const a = Math.atan2(b.vy, b.vx); e.kx += Math.cos(a) * 140; e.ky += Math.sin(a) * 90;
         for (let k = 0; k < 6; k++) { const d = newDrop(b.x, e.y, a + (Math.random() - .5) * 1.2, 80 + Math.random() * 160, 60 + Math.random() * 120, 2 + Math.random() * 4); d.z = e.y - b.y; inkDrops.push(d); }
-        if (e.hp <= 0) killGrinner(e, a, b.y < e.y - 112);
+        if (e.hp <= 0) killGrinner(e, a, b.y < e.y - 105);
         break;
       }
     }
@@ -240,7 +249,7 @@ function updateEnemies(dt) {
 
 function grinnerFire(e) {
   const fv = faceVec(e);
-  const mx = e.x + fv.x * 52, my = e.y - 82 + fv.y * 22;          // mão com a pistola
+  const mx = e.x + fv.x * 64, my = e.y - 100 + fv.y * 22;          // mão com a pistola
   const a = Math.atan2(player.y - 60 - my, player.x - mx) + (Math.random() - .5) * 0.08;
   enemyBullets.push({ x: mx, y: my, vx: Math.cos(a) * GR_BULLET_SPEED, vy: Math.sin(a) * GR_BULLET_SPEED, t: 0, trail: [] });
   flashes.push({ x: mx, y: my, a, t: 0, life: 0.12, seed: Math.random() * 6.28 });
@@ -274,22 +283,25 @@ function drawGrinner(e) {
   const { d, im } = grinnerFrame(e);
   g.fillStyle = 'rgba(0,0,0,0.35)';
   g.beginPath(); g.ellipse(e.x, e.y, e.state === 'dead' ? 52 : 30, 9, 0, 0, Math.PI * 2); g.fill();
-  const x = Math.round(e.x - d.ax), y = Math.round(e.y - d.ay);
+  const S = GR_SCALE, w = im.width * S, h = im.height * S;
+  const x = Math.round(e.x - d.ax * S), y = Math.round(e.y - d.ay * S);
+  const smooth = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
   if (e.state === 'spawn') {        // sobe de uma poça de tinta
     const k = Math.min(1, e.t / 0.8);
     g.fillStyle = '#0b0807'; g.beginPath(); g.ellipse(e.x, e.y, 46 * (1.2 - k * 0.4), 13, 0, 0, 7); g.fill();
-    g.save(); g.beginPath(); g.rect(x - 20, y - 40, im.width + 40, d.ay + 40); g.clip();
-    g.globalAlpha = k; g.drawImage(im, x, y + (1 - k) * 120); g.restore();
-    return;
+    g.save(); g.beginPath(); g.rect(x - 20, y - 40, w + 40, d.ay * S + 40); g.clip();
+    g.globalAlpha = k; g.drawImage(im, x, y + (1 - k) * 160, w, h); g.restore();
+    g.imageSmoothingEnabled = smooth; return;
   }
-  g.drawImage(im, x, y);
+  g.drawImage(im, x, y, w, h);
   if (e.hitT > 0) {                  // pisca branco, mas o sorriso continua lá
     flashCanvas.width = im.width; flashCanvas.height = im.height;
     flashG.drawImage(im, 0, 0); flashG.globalCompositeOperation = 'source-atop';
     flashG.fillStyle = 'rgba(255,250,235,0.8)'; flashG.fillRect(0, 0, im.width, im.height); flashG.globalCompositeOperation = 'source-over';
-    g.drawImage(flashCanvas, x, y);
+    g.drawImage(flashCanvas, x, y, w, h);
   }
-  if (debug) { g.strokeStyle = '#f0f'; g.strokeRect(e.x - 34, e.y - 150, 68, 140); }
+  g.imageSmoothingEnabled = smooth;
+  if (debug) { g.strokeStyle = '#f0f'; g.strokeRect(e.x - 36, e.y - 170, 72, 160); }
 }
 
 // braço arrancado: manga preta de borracha + luva branca de quatro dedos

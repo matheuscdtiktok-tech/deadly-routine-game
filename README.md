@@ -18,7 +18,10 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 
 ## Inimigos
 
-- **Sorridente** (básico): criatura de tinta magra, cabeça enorme e sorriso que nunca some. Corre até você e golpeia com os braços compridos. Aparecem quando você pega o revólver; limpou a sala, vem outra leva. Morre com 4 tiros: a cabeça estoura em tinta, que mancha o chão, e o corpo fica dando espasmos. A rolada desvia dos golpes.
+- **The Grinner**: alto e magro, de fraque, gravata-borboleta vermelha e um sorriso que nunca sai do rosto. Anda devagar até você; de vez em quando saca uma pistola, dispara uma bala de tinta e cai na gargalhada. Se você chegar perto demais, golpeia com os braços. Aparece quando você pega o revólver, e a **tecla 0** chama outro. Morre com 6 tiros, de um de dois jeitos:
+  - a cabeça estoura em tinta para todo lado, o corpo cai e dá vários espasmos (tiro na cabeça sempre dá essa);
+  - um braço é arrancado e sai voando pela sala, o corpo cai vazando uma poça de tinta e dá espasmos leves.
+  A rolada atravessa as balas dele. (O antigo Sorridente continua em `inimigos/sorridente` e `sala-teste/inimigo.js`, fora do jogo.)
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
 
 ## Pastas
