@@ -15,6 +15,7 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - **R:** recarregar (atirar sem bala também recarrega)
 - **Shift:** rolar (cambalhota na direção das setas; sem setas, para onde ele está virado)
 - **Q:** lançar granada onde está a mira (precisa ter granadas: pegue no chão das salas)
+- **ESC ou P:** pausa (abre o menu; setas/W/S escolhem, Enter confirma, ou clique)
 - **F3:** debug
 - **9:** chama um Pavio · **8:** chama um Rádio · **0:** chama um Grinner (teste)
 - **M:** liga/desliga a música ambiente ("The Grinner's Grin", `sons/musica/`, baixinha e em loop; começa no primeiro clique ou tecla)
@@ -25,6 +26,7 @@ Os controles de toque ligam sozinhos no primeiro toque (`sala-teste/toque.js`), 
 - **Lado esquerdo da tela:** um analógico aparece onde o dedo encosta, para andar.
 - **Lado direito:** outro analógico, para mirar. Empurrando até o fim, atira sem parar e recarrega sozinho quando o tambor esvazia.
 - **ROLAR**, **GRANADA** (mostra quantas você tem) e **tocar no tambor** do revólver para recarregar.
+- **II** (canto de cima à esquerda): pausa.
 
 ## Inimigos
 
@@ -56,6 +58,29 @@ Provisórios, desenhados no código (`sala-teste/itens.js`). Algumas salas têm:
 - **Vela num pires:** devolve 2 velinhas de vida (não pega com a vida cheia).
 - **Granadas de abacaxi:** +2 no bolso (máximo 6, contador ao lado do tambor do revólver). A tecla **Q** lança uma onde está a mira, até 400 px. Ela voa em arco, quica nas paredes e obstáculos e explode depois de ~1,4 s. Se estiver perto, você também se machuca (1 velinha). A primeira sala sempre tem granadas.
 - **Barril explosivo:** é o barril vermelho com caveira e "PERIGO", que aparece em quase metade das câmaras. Com 2 tiros ele explode (furado, solta fumaça antes). Também explode com outras explosões, em cadeia. Some da sala depois.
+
+## Fases e diamantes
+
+Uma **fase** é uma sequência de 5 salas. A fase 1 é **O PORÃO DO TEATRO**; depois dela, por enquanto, as fases repetem o molde com outro nome.
+
+Os **diamantes** são os colecionáveis (`sala-teste/diamantes.js`, desenhados em código por enquanto):
+- Cada fase tem **7**, um de cada cor: rubi, âmbar, topázio, esmeralda, água-marinha, safira e ametista.
+- Eles são sorteados ao acaso pelas salas da fase, no máximo 3 por sala. Muitas salas não têm nenhum.
+- Ficam escondidos em cantos e câmaras longe da entrada, girando, brilhando e soltando faíscas.
+- Ao pegar um, toca um arpejo de cristal e aparece no alto da tela a fileira dos 7.
+- Sair da sala sem pegar o diamante dela = perdeu aquele.
+
+## Menu de pausa
+
+Inspirado no layout de menus de pausa de plataforma 3D dos anos 2000, mas com cara de cartaz dos anos 30 (`sala-teste/menu.js`):
+- um anel de madeira vermelha com frisos de latão;
+- **em cima:** o nome da fase numa faixa, com "FASE 1 · SALA x/5";
+- **no meio:** a imagem conceito da fase num medalhão. Por enquanto é o conceito do Grinner no palco, `inimigos/grinner/conceito_v2_x4.png`;
+- **à direita:** as 7 silhuetas de diamante. As que você já pegou aparecem coloridas, girando;
+- **à esquerda:** velinhas de vida, granadas e inimigos derrotados;
+- **embaixo:** CONTINUAR, MÚSICA, TELA CHEIA e RECOMEÇAR, com uma luva branca apontando a opção.
+
+Com o menu aberto, o jogo congela. Ele também pausa sozinho quando você troca de aba ou de aplicativo.
 
 ## Salas (mini-dungeons)
 

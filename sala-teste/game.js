@@ -343,6 +343,7 @@ function updateWorld(dt) {
   if (window.updateEnemies) updateEnemies(dt);   // grinner.js
   if (window.updateBombas) updateBombas(dt);     // bomba.js: o Pavio
   if (window.updateRadios) updateRadios(dt);     // radio.js: o Rádio
+  if (window.updateDiamantes) updateDiamantes(dt);   // diamantes.js: colecionáveis
   if (window.updateItens) updateItens(dt);       // itens.js: vida, granadas
   if (window.updateRooms) updateRooms(dt);       // salas.js: portas e troca de sala
   // --- pegar arma ---
@@ -605,6 +606,7 @@ function draw() {
   if (window.obstacleDrawItems) items.push(...obstacleDrawItems());
   if (window.bombaDrawItems) items.push(...bombaDrawItems());
   if (window.radioDrawItems) items.push(...radioDrawItems());
+  if (window.diamantesDrawItems) items.push(...diamantesDrawItems());
   if (window.itensDrawItems) items.push(...itensDrawItems());   // salas.js: caixas, paredes, lápides…
   items.sort((a, b) => a.y - b.y);
   drawCasings();
@@ -625,6 +627,8 @@ function draw() {
   drawHud();
   if (window.drawToque) drawToque();               // toque.js: controles na tela do celular
   if (window.drawRoomOverlay) drawRoomOverlay();   // escurece na troca de sala
+  if (window.drawDiamantesHud) drawDiamantesHud(); // diamantes.js: faixa dos 7 ao pegar um
+  if (window.drawMenu) drawMenu();                 // menu.js: pausa
 }
 
 // luz do disparo: brilho quente que se espalha pela sala e some rápido
@@ -698,7 +702,8 @@ function drawCasings() {
 let last = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
-  update(dt); draw();
+  if (window.MENU && MENU.aberto) updateMenu(dt); else update(dt);   // menu.js: pausado, o mundo congela
+  draw();
   requestAnimationFrame(loop);
 }
 

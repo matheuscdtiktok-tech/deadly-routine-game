@@ -162,6 +162,22 @@ function sfx(nome, forca = 1) {
       for (let i = 0; i < 5; i++) sfxMetal(t + 0.1 + Math.random() * 0.5, 600 + Math.random() * 900, 0.12 * forca, 0.25, 0.4);
       break;
     }
+    case 'diamante':       // pegou um diamante: arpejo brilhante subindo + cintilar de cristal
+      [1047, 1319, 1568, 2093, 2637].forEach((f, i) => sfxTom(t + i * 0.06, 'sine', f, f * 1.002, 0.28, 0.6, 1));
+      for (let i = 0; i < 6; i++) sfxMetal(t + 0.3 + i * 0.05 + Math.random() * 0.04, 2200 + Math.random() * 1200, 0.07, 0.4, 0.8);
+      break;
+    case 'menu-abrir':     // pausa: "plim" descendo, como cortina de teatro fechando
+      sfxTom(t, 'triangle', 880, 440, 0.25, 0.25, 0.6); sfxTom(t + 0.08, 'sine', 660, 330, 0.18, 0.3, 0.6);
+      break;
+    case 'menu-fechar':
+      sfxTom(t, 'triangle', 440, 880, 0.22, 0.2, 0.5);
+      break;
+    case 'menu-passo':     // mudou de opção
+      sfxClique(t, 2600, 0.25); sfxTom(t, 'sine', 1200, 1180, 0.08, 0.06, 0.2);
+      break;
+    case 'menu-ok':        // escolheu
+      sfxTom(t, 'sine', 784, 790, 0.2, 0.15, 0.4); sfxTom(t + 0.07, 'sine', 1175, 1180, 0.2, 0.2, 0.4);
+      break;
     case 'clang':          // bala batendo no casco de ferro da bomba
       sfxMetal(t, 520 * v, 0.45 * forca, 0.35, 0.6); sfxClique(t, 2400, 0.35 * forca);
       break;

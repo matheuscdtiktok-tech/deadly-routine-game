@@ -373,6 +373,7 @@ function gerarSala(n) {
     sortearQuadros();
     montarMinimapa();
     if (window.sortearItens) sortearItens(n);
+    if (window.sortearDiamantes) sortearDiamantes(n);   // diamantes.js: os colecionáveis desta sala (se houver)
     cam.snap = true;
     return;
   }
@@ -719,7 +720,13 @@ function drawRoomOverlay() {
     if (a > 0) {
       g.save(); g.globalAlpha = a; g.textAlign = 'center'; g.font = 'bold 54px Georgia';
       g.lineWidth = 8; g.strokeStyle = '#0d0907'; g.strokeText('SALA ' + sala.n, W / 2, H / 2 - 40);
-      g.fillStyle = '#f3e7c8'; g.fillText('SALA ' + sala.n, W / 2, H / 2 - 40); g.restore();
+      g.fillStyle = '#f3e7c8'; g.fillText('SALA ' + sala.n, W / 2, H / 2 - 40);
+      if (window.faseDaSala) {                       // diamantes.js: nome da fase embaixo
+        const fs = faseDaSala(sala.n); g.font = 'bold 24px Georgia'; g.lineWidth = 6;
+        const sub = (fs.k === 0 ? 'FASE ' + (fs.i + 1) + ' — ' : '') + fs.fase.nome + '  ·  ' + (fs.k + 1) + '/' + fs.fase.salas;
+        g.strokeText(sub, W / 2, H / 2 + 4); g.fillStyle = '#ffd36a'; g.fillText(sub, W / 2, H / 2 + 4);
+      }
+      g.restore();
     }
   }
 }

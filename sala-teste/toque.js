@@ -13,6 +13,7 @@ const TQ_BOTOES = {
   rolar:   { x: W - 250, y: H - 112, r: 54, txt: 'ROLAR' },
   granada: { x: W - 104, y: H - 200, r: 42, txt: 'GRANADA' },
   recarga: { x: W - 90,  y: H - 70,  r: 46, txt: '' },        // o próprio tambor do revólver
+  pausa:   { x: 58,      y: 58,      r: 32, txt: 'II' },      // abre o menu (menu.js)
 };
 
 function tqPonto(t) {
@@ -27,6 +28,7 @@ function tqApertar(nome) {
   if (nome === 'rolar') player.rollBuffer = 0.15;
   else if (nome === 'granada') { if (window.lancarGranada) lancarGranada(); }
   else if (nome === 'recarga') reload();
+  else if (nome === 'pausa' && window.abrirMenu) abrirMenu();
 }
 function tqTelaCheia() {
   if (TOQUE.pediuTela) return; TOQUE.pediuTela = true;
@@ -40,6 +42,7 @@ function tqTelaCheia() {
 
 function tqInicio(ev) {
   ev.preventDefault();
+  if (window.MENU && MENU.aberto) return;             // o menu cuida dos toques (pointerdown)
   if (!TOQUE.ativo) { TOQUE.ativo = true; document.body.classList.add('toque'); }
   tqTelaCheia();
   for (const t of ev.changedTouches) {
@@ -143,7 +146,7 @@ function drawToque() {
     g.fillStyle = apertado ? '#c9a44c' : 'rgba(43,36,32,0.85)'; g.strokeStyle = '#0d0907'; g.lineWidth = 4;
     g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.stroke();
     g.strokeStyle = '#c9a44c'; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, b.r - 6, 0, 7); g.stroke();
-    g.fillStyle = '#f3e7c8'; g.font = `bold ${nome === 'rolar' ? 17 : 13}px Georgia`; g.fillText(b.txt, b.x, b.y);
+    g.fillStyle = '#f3e7c8'; g.font = `bold ${nome === 'rolar' ? 17 : nome === 'pausa' ? 22 : 13}px Georgia`; g.fillText(b.txt, b.x, b.y);
     if (nome === 'granada') { g.font = 'bold 15px Georgia'; g.fillText('×' + (player.granadas || 0), b.x, b.y + 17); }
   }
   g.restore();
