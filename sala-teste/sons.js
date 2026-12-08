@@ -106,6 +106,43 @@ function sfx(nome, forca = 1) {
       sfxRuido(t, 'bandpass', 420, 2, 0.5, 0.12, 0, 1.2);
       sfxClique(t + 0.03, 2600, 0.5); sfxMetal(t + 0.03, 820, 0.25, 0.25);
       break;
+    // ---- o Pavio (bomba) ---- (forca = volume pela distância)
+    case 'pavio': {        // pavio aceso: chiado que sobe + estalinhos de faísca
+      const k = forca;
+      sfxRuido(t, 'highpass', 2600, 0.8, 0.35 * k, 0.85, 6500, 0.4);
+      sfxRuido(t, 'bandpass', 5000, 3, 0.25 * k, 0.85, 8000, 0.3);
+      for (let i = 0; i < 9; i++) sfxClique(t + Math.random() * 0.8, 4000 + Math.random() * 3000, 0.12 * k);
+      break;
+    }
+    case 'explosao':       // KABUM: estalo, rajada de ruído, grave que despenca, ronco longo e eco forte
+      sfxRuido(t, 'highpass', 1800, 0.7, 1.0 * forca, 0.06, 0, 0.8);
+      sfxRuido(t, 'lowpass', 4200, 0.8, 1.3 * forca, 0.9, 120, 2.2);
+      sfxTom(t, 'sine', 110, 26, 1.6 * forca, 0.75, 0.8);
+      sfxTom(t, 'triangle', 70, 22, 0.9 * forca, 1.1, 1.2);
+      sfxRuido(t + 0.05, 'bandpass', 380, 0.8, 0.6 * forca, 1.4, 80, 2.5);
+      for (let i = 0; i < 6; i++) sfxClique(t + 0.15 + Math.random() * 0.6, 1500 + Math.random() * 2500, 0.2 * forca);   // estilhaços caindo
+      break;
+    case 'boing': {        // caiu do alto e quicou (mola de desenho animado)
+      const ac2 = ac, o = ac2.createOscillator(), gn = ac2.createGain(), lfo = ac2.createOscillator(), lg = ac2.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.08); o.frequency.exponentialRampToValueAtTime(220, t + 0.4);
+      lfo.frequency.value = 22; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency);
+      sfxEnv(gn, t, 0.45 * forca, 0.01, 0.45); o.connect(gn); sfxSaida(gn, 0.4);
+      o.start(t); lfo.start(t); o.stop(t + 0.5); lfo.stop(t + 0.5);
+      break;
+    }
+    case 'vida':           // pegou uma vela: arpejo de sininho
+      [660, 880, 1320, 1760].forEach((f, i) => sfxTom(t + i * 0.07, 'sine', f, f * 1.003, 0.32, 0.5, 0.8));
+      break;
+    case 'lancar':         // granada saindo da mão: assobio de ar
+      sfxRuido(t, 'bandpass', 900, 2, 0.35, 0.28, 2600, 0.3);
+      sfxClique(t, 2800, 0.25);                                              // a argola saindo
+      break;
+    case 'quique':         // granada batendo no chão
+      sfxMetal(t, 1400 + Math.random() * 500, 0.22 * forca, 0.12, 0.4); sfxRuido(t, 'lowpass', 900, 1, 0.3 * forca, 0.06, 0, 0.3);
+      break;
+    case 'clang':          // bala batendo no casco de ferro da bomba
+      sfxMetal(t, 520 * v, 0.45 * forca, 0.35, 0.6); sfxClique(t, 2400, 0.35 * forca);
+      break;
     case 'capsula': {      // cápsula vazia de latão quicando no chão (quanto mais forte, mais alto)
       if (ac.currentTime - SFX.ultimaCapsula < 0.018) return;            // várias juntas não viram um chiado
       SFX.ultimaCapsula = ac.currentTime;

@@ -114,8 +114,8 @@ function hurtPlayer(from, dmg) {
     setTimeout(() => {          // volta com vida cheia; os Grinners vivos somem
       const p0 = window.pontoInicial ? pontoInicial() : { x: W / 2, y: ROOM.y + ROOM.h - 90 };
       player.hp = PLAYER_HP; player.x = p0.x; player.y = p0.y; player.hurtT = 1.5;
-      for (const e of grinners) if (!isDown(e)) e.dead = true;
-      remove(grinners); enemyBullets.length = 0;
+      if (window.aoReviver) aoReviver();          // salas.js: quem estava vivo volta para a fila
+      else { for (const e of grinners) if (!isDown(e)) e.dead = true; remove(grinners); enemyBullets.length = 0; }
     }, 1200);
   }
   return true;
@@ -388,5 +388,5 @@ function drawEnemyHud() {
     if (on) { g.fillStyle = '#ffb347'; g.beginPath(); g.ellipse(x, y - 18, 5, 9, 0, 0, 7); g.fill(); g.stroke(); }
   }
   g.fillStyle = 'rgba(243,231,200,0.7)'; g.font = '15px Georgia'; g.textAlign = 'left';
-  g.fillText('tecla 0: chamar o Grinner', 24, H - 100);
+  g.fillText('tecla 0: chamar o Grinner · tecla 9: chamar o Pavio', 24, H - 100);
 }

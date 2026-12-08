@@ -14,7 +14,9 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
 - **Botão esquerdo:** atirar (parado ou correndo; correndo, o corpo fica virado para a mira)
 - **R:** recarregar (atirar sem bala também recarrega)
 - **Shift:** rolar (cambalhota na direção das setas; sem setas, para onde ele está virado)
+- **Q:** lançar granada onde está a mira (precisa ter granadas: pegue no chão das salas)
 - **F3:** debug
+- **9:** chama um Pavio (teste)
 - **M:** liga/desliga a música ambiente ("The Grinner's Grin", `sons/musica/`, baixinha e em loop; começa no primeiro clique ou tecla)
 
 ## Inimigos
@@ -24,7 +26,20 @@ Roguelike de tiro com visão de cima, no estilo dos desenhos animados Rubber Hos
   - um braço é arrancado e sai voando pela sala, o corpo cai vazando uma poça de tinta e dá espasmos leves.
   A rolada atravessa as balas dele.
   Sons em `sons/grinner/`: `tiro1-2` no disparo, `risada1-2` na gargalhada (a animação da risada dura o som inteiro), `dano1-3` ("a!") quando leva um tiro que não mata, `morte1-2` na morte da cabeça e `fala1-2` só na morte do braço, no quadro em que ele é arrancado. (O antigo Sorridente continua em `inimigos/sorridente` e `sala-teste/inimigo.js`, fora do jogo.)
+- **O Pavio** (conceito provisório, desenhado no código até o PixelLab voltar): uma bomba de corda que anda, com pavio aceso, olhos de torta, sorriso de dentes, luvas brancas, sapatões e uma chave de dar corda nas costas.
+  - Corre atrás de você, mais rápido que o Grinner.
+  - Quando chega perto, acende de vez: pisca vermelho, incha, levanta os braços e explode em menos de 1 segundo. Dá para fugir ou rolar através da explosão.
+  - Com 3 tiros ele explode na hora, onde estiver.
+  - A explosão tira 2 velinhas, mata Grinners por perto e detona outros Pavios e barris em cadeia.
+  - Da sala 2 em diante, mais ou menos 1 em cada 3 inimigos é um Pavio. Código em `sala-teste/bomba.js`.
 - Sua vida são as 6 velinhas no canto inferior esquerdo.
+
+## Itens
+
+Provisórios, desenhados no código (`sala-teste/itens.js`). Algumas salas têm:
+- **Vela num pires:** devolve 2 velinhas de vida (não pega com a vida cheia).
+- **Granadas de abacaxi:** +2 no bolso (máximo 6, contador ao lado do tambor do revólver). A tecla **Q** lança uma onde está a mira, até 400 px. Ela voa em arco, quica nas paredes e obstáculos e explode depois de ~1,4 s. Se estiver perto, você também se machuca (1 velinha). A primeira sala sempre tem granadas.
+- **Barril explosivo:** é o barril vermelho com caveira e "PERIGO", que aparece em metade das salas. Com 2 tiros ele explode (furado, solta fumaça antes). Também explode com outras explosões, em cadeia. Some da sala depois.
 
 ## Salas
 

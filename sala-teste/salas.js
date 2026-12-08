@@ -9,7 +9,7 @@
 const CEL = 32;                                       // grade das salas (px)
 const DOOR = { x: W / 2, w: 92, h: 98 };             // porta de saída, na parede do fundo
 const sala = {
-  n: 1, spawned: 0, kills: 0, pend: 0, spawnT: 0,
+  n: 1, spawned: 0, kills: 0, fila: [], spawnT: 0,         // fila: quem ainda vai aparecer ('g' Grinner, 'b' Pavio)
   saida: 'fechada', saidaK: 0,                       // fechada → abrindo → aberta
   entrada: null, entradaK: 0, entX: W / 2,           // (sala 2 em diante) aberta → fechando → fechada
   fase: 'jogo', fade: 0, entT: 0,                    // jogo | saindo | entrando
@@ -132,8 +132,24 @@ function balaBateu(b, dt) {
   if (b.dh) b.h = Math.max(20, b.h + b.dh * Math.hypot(b.vx, b.vy) * dt);
   const gx = b.x, gy = b.y + b.h;
   if (gx < ROOM.x - 6 || gx > ROOM.x + ROOM.w + 6 || gy < ROOM.y - 4 || gy > ROOM.y + ROOM.h + 60 || b.y < 20 || b.y > H - 10) return true;
-  for (const o of obst) if (gx > o.x0 && gx < o.x1 && gy > o.y0 && gy < o.y1) return true;
+  for (const o of obst) if (gx > o.x0 && gx < o.x1 && gy > o.y0 && gy < o.y1) {
+    if (o.explosivo && o.hp > 0) { o.hp--; sfx('clang', 0.7); if (o.hp <= 0) o.pavioT = 0.05; }
+    return true;
+  }
   return false;
+}
+// barril explosivo estoura: sai da sala (a grade de caminhos é refeita) e explode
+function explodirBarril(o) {
+  const i = obst.indexOf(o); if (i < 0) return;
+  obst.splice(i, 1); montarGrade();
+  if (window.explosao) explosao((o.x0 + o.x1) / 2, o.y1 - 4, { raio: 145, dano: 2, fonte: o, texto: 'BUUUM!' });
+}
+function updateBarris(dt) {
+  for (const o of obst.slice()) {
+    if (!o.explosivo) continue;
+    if (o.hp === 1 && Math.random() < dt * 6) puffs.push({ x: (o.x0 + o.x1) / 2 + rnd(-6, 6), y: o.y0 - o.h, vx: rnd(-20, 20), vy: -50, t: 0, life: 0.8, dust: true });   // furado, soltando fumaça
+    if (o.pavioT != null) { o.pavioT -= dt; if (o.pavioT <= 0) explodirBarril(o); }
+  }
 }
 
 // um lugar livre no chão, alcançável e longe do jogador (para Grinners nascerem)
@@ -163,7 +179,24 @@ function sortearInimigos(n) {
   return ri(lo, hi);
 }
 // sala 1: os Grinners chegam logo depois de pegar o revólver
-function inimigosIniciais() { sala.pend = sortearInimigos(1); sala.spawnT = 0; }
+function inimigosIniciais() { sala.fila = montarFila(1); sala.spawnT = 0; }
+// mistura Grinners e Pavios (bombas): da sala 2 em diante cerca de 1 em cada 3 é bomba, sempre pelo menos uma
+function montarFila(n) {
+  const k = sortearInimigos(n);
+  if (n === 1) return k === 2 ? ['g', 'b'] : ['g'];
+  const f = Array.from({ length: k }, () => Math.random() < 0.35 ? 'b' : 'g');
+  if (k >= 2 && !f.includes('b')) f[ri(0, k - 1)] = 'b';
+  if (!f.includes('g')) f[0] = 'g';
+  return f.sort(() => Math.random() - .5);
+}
+const vivos = () => grinners.some(e => !isDown(e)) || (window.bombas && bombas.length > 0);
+// o jogador morreu: quem estava vivo some e volta para a fila (a porta continua fechada)
+function aoReviver() {
+  for (const e of grinners) if (!isDown(e)) { e.dead = true; sala.fila.push('g'); sala.spawned--; }
+  remove(grinners); enemyBullets.length = 0;
+  if (window.bombas) { for (const b of bombas) { sala.fila.push('b'); sala.spawned--; } bombas.length = 0; }
+  sala.spawnT = 1;
+}
 
 // ---------- geração ----------
 function gerarSala(n) {
@@ -245,6 +278,16 @@ function gerarSala(n) {
         break;
       }
     }
+    // barris explosivos (metade das salas): 2 tiros e BUUUM
+    if (Math.random() < 0.5) for (let k = ri(1, 3); k > 0; k--) {
+      const P = PROPS.barril;
+      for (let t = 0; t < 25; t++) {
+        const c0 = ri(1, cols - 2), r0 = ri(1, rows - 2);
+        if (!livre(c0, r0, c0 + 1, r0 + 1)) continue;
+        por(c0, r0, 1, 1, 'barrilx', P.h, P.fp); Object.assign(obst[obst.length - 1], { explosivo: true, hp: 2 });
+        break;
+      }
+    }
 
     // tudo precisa ser alcançável a partir da chegada
     montarGrade();
@@ -261,6 +304,7 @@ function gerarSala(n) {
     if (n === 1) { pickup.x = ROOM.x + (pc + 0.5) * CEL; pickup.y = ROOM.y + (pr + 0.5) * CEL + 10; }
     for (const o of obst) prepararObstaculo(o);
     sortearQuadros();
+    if (window.sortearItens) sortearItens(n);
     return;
   }
   // (muito raro) nenhuma tentativa serviu: sala sem obstáculos
@@ -338,9 +382,17 @@ function desenharObstaculo(f, tipo, x, y, w, d, h, L, o) {
     f.strokeStyle = '#4a3019'; f.lineWidth = 4; f.strokeRect(x + 4, fy + 4, w - 8, h - 8);
     f.beginPath(); f.moveTo(x + 6, fy + 6); f.lineTo(x + w - 6, y + d - 6); f.moveTo(x + w - 6, fy + 6); f.lineTo(x + 6, y + d - 6); f.stroke();
     f.lineWidth = 3; f.strokeStyle = CONT; f.strokeRect(x, y - h, w, d + h);
-  } else if (tipo === 'barril') {
-    const cx = x + w / 2, cy = y + d / 2, rx = w / 2, ry = d / 2;
-    prisma(f, o2 => { f.beginPath(); f.ellipse(cx, cy + o2, rx, ry, 0, 0, 7); }, h, '#7a4e2c', '#94643a');
+  } else if (tipo === 'barril' || tipo === 'barrilx') {
+    const cx = x + w / 2, cy = y + d / 2, rx = w / 2, ry = d / 2, x2 = tipo === 'barrilx';
+    prisma(f, o2 => { f.beginPath(); f.ellipse(cx, cy + o2, rx, ry, 0, 0, 7); }, h, x2 ? '#a3291d' : '#7a4e2c', x2 ? '#c23a2b' : '#94643a');
+    if (x2) {                                         // caveira de perigo no barril vermelho
+      const sy = cy - h * 0.5 + 2;
+      f.fillStyle = '#f3ead2'; f.strokeStyle = CONT; f.lineWidth = 1.5;
+      f.beginPath(); f.arc(cx, sy - 2, 6, 0, 7); f.fill(); f.stroke(); f.fillRect(cx - 3.5, sy + 2, 7, 4); f.strokeRect(cx - 3.5, sy + 2, 7, 4);
+      f.fillStyle = CONT; f.beginPath(); f.arc(cx - 2.3, sy - 2.5, 1.6, 0, 7); f.arc(cx + 2.3, sy - 2.5, 1.6, 0, 7); f.fill();
+      f.strokeStyle = '#f3ead2'; f.lineWidth = 2; f.beginPath(); f.moveTo(cx - 10, sy + 9); f.lineTo(cx + 10, sy - 9); f.moveTo(cx - 10, sy - 9); f.lineTo(cx + 10, sy + 9); f.stroke();
+      f.fillStyle = '#f3ead2'; f.font = 'bold 7px Georgia'; f.textAlign = 'center'; f.fillText('PERIGO', cx, cy - h + 16);
+    }
     f.strokeStyle = '#2e2a28'; f.lineWidth = 4;
     for (const k of [0.22, 0.78]) { f.beginPath(); f.ellipse(cx, cy - h * k, rx, ry, 0, 0.15, Math.PI - 0.15); f.stroke(); }
     f.strokeStyle = '#6a4226'; f.lineWidth = 2; f.beginPath(); f.ellipse(cx, cy - h, rx * 0.6, ry * 0.6, 0, 0, 7); f.stroke();
@@ -452,6 +504,10 @@ const _spawnGrinner = spawnGrinner;
 spawnGrinner = function () { const ok = G.ok; _spawnGrinner(); if (ok) sala.spawned++; };
 const _killGrinner = killGrinner;
 killGrinner = function (e, a, h) { sala.kills++; return _killGrinner(e, a, h); };
+if (window.spawnBomba) {               // bomba.js: o Pavio conta igual (explodir = morrer)
+  const _spawnBomba = spawnBomba; spawnBomba = function () { _spawnBomba(); sala.spawned++; };
+  const _explodirBomba = explodirBomba; explodirBomba = function (e) { sala.kills++; return _explodirBomba(e); };
+}
 
 // com a porta aberta, o jogador pode entrar no vão
 function roomMinY(x) {
@@ -469,9 +525,9 @@ function novaSala() {
   sala.n++;
   gerarSala(sala.n);
   buildRoom();                                         // chão novo: as manchas de tinta ficam na sala de trás
-  for (const arr of [grinners, flyingArms, inkDrops, enemyBullets, bullets, casings, puffs, popups, flashes]) arr.length = 0;
+  for (const arr of [grinners, ...(window.bombas ? [bombas, explosoes] : []), flyingArms, inkDrops, enemyBullets, bullets, casings, puffs, popups, flashes]) arr.length = 0;
   player.x = sala.inicio.x; player.y = sala.inicio.y; player.vx = 0; player.vy = 0; player.dir = 8;   // entrando, de costas
-  Object.assign(sala, { spawned: 0, kills: 0, pend: sortearInimigos(sala.n), spawnT: 99,
+  Object.assign(sala, { spawned: 0, kills: 0, fila: montarFila(sala.n), spawnT: 99,
     saida: 'fechada', saidaK: 0, entrada: 'aberta', entradaK: 0, fase: 'entrando', entT: 0 });
 }
 
@@ -484,6 +540,7 @@ function baterPorta() {
 }
 
 function updateRooms(dt) {
+  updateBarris(dt);
   if (sala.n > 1 && sala.entT < 3) sala.entT += dt;           // relógio da chegada (título, porta batendo)
   if (sala.saida === 'abrindo') { sala.saidaK = Math.min(1, sala.saidaK + dt / 0.8); if (sala.saidaK >= 1) sala.saida = 'aberta'; }
   if (sala.entrada === 'fechando') { sala.entradaK = Math.min(1, sala.entradaK + dt / 0.16); if (sala.entradaK >= 1) baterPorta(); }
@@ -495,13 +552,10 @@ function updateRooms(dt) {
     if (sala.fade <= 0 && sala.entrada === 'fechada') sala.fase = 'jogo';
   }
   // os Grinners da sala surgem um a um depois que a porta bate
-  if (sala.pend > 0 && G.ok) { sala.spawnT -= dt; if (sala.spawnT <= 0) { spawnGrinner(); sala.pend--; sala.spawnT = 0.45; } }
+  if (sala.fila.length && G.ok) { sala.spawnT -= dt; if (sala.spawnT <= 0) { const q = sala.fila.shift(); if (q === 'b' && window.spawnBomba) spawnBomba(); else spawnGrinner(); sala.spawnT = 0.45; } }
 
   // sala limpa? (todos que nasceram aqui morreram)
-  if (sala.saida === 'fechada' && sala.pend === 0 && sala.spawned > 0 && !grinners.some(e => !isDown(e))) {
-    if (sala.kills >= sala.spawned) abrirPorta();
-    else if (player.hp > 0) { sala.pend = sala.spawned - sala.kills; sala.spawned = sala.kills; sala.spawnT = 1; }  // o jogador morreu e eles sumiram: voltam
-  }
+  if (sala.saida === 'fechada' && sala.fila.length === 0 && sala.spawned > 0 && !vivos() && sala.kills >= sala.spawned) abrirPorta();
   // atravessou a porta aberta
   if (sala.saida === 'aberta' && sala.fase === 'jogo' && player.y < ROOM.y + 4 && Math.abs(player.x - DOOR.x) < DOOR.w / 2) sala.fase = 'saindo';
 }

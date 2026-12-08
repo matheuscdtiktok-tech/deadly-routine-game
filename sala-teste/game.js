@@ -324,6 +324,8 @@ function dust(x, y, n) {
 
 function updateWorld(dt) {
   if (window.updateEnemies) updateEnemies(dt);   // grinner.js
+  if (window.updateBombas) updateBombas(dt);     // bomba.js: o Pavio
+  if (window.updateItens) updateItens(dt);       // itens.js: vida, granadas
   if (window.updateRooms) updateRooms(dt);       // salas.js: portas e troca de sala
   // --- pegar arma ---
   if (!pickup.taken && Math.hypot(player.x - pickup.x, player.y - pickup.y) < 48) {
@@ -525,6 +527,7 @@ function drawBullets() {
 
 function drawHud() {
   if (window.drawEnemyHud) drawEnemyHud();
+  if (window.drawItensHud) drawItensHud();
   g.font = 'bold 20px Georgia'; g.textAlign = 'center';
   for (const p of popups) {
     const k = p.t / 1.1;
@@ -566,12 +569,15 @@ function draw() {
   // ordena por y: ícone e jogador
   const items = [{ y: pickup.y, f: drawPickup }, { y: player.y, f: drawPlayer }];
   if (window.enemyDrawItems) items.push(...enemyDrawItems());
-  if (window.obstacleDrawItems) items.push(...obstacleDrawItems());   // salas.js: caixas, paredes, lápides…
+  if (window.obstacleDrawItems) items.push(...obstacleDrawItems());
+  if (window.bombaDrawItems) items.push(...bombaDrawItems());
+  if (window.itensDrawItems) items.push(...itensDrawItems());   // salas.js: caixas, paredes, lápides…
   items.sort((a, b) => a.y - b.y);
   drawCasings();
   for (const it of items) it.f();
   drawBullets();
   if (window.drawInkDrops) drawInkDrops();
+  if (window.drawExplosoes) drawExplosoes();
   // luz da vela do jogador
   const lx = player.x, ly = player.y - 120;
   const lg = g.createRadialGradient(lx, ly, 30, lx, ly, 520);
