@@ -84,6 +84,28 @@ function sfx(nome, forca = 1) {
     case 'engatilhar':     // pegou o revólver: dois cliques do cão
       sfxClique(t, 3000, 0.45); sfxClique(t + 0.09, 2300, 0.4); sfxMetal(t + 0.09, 1100, 0.12, 0.12);
       break;
+    case 'porta-abrir': {  // trinco + rangido de dobradiça velha: trem de pulsos irregular passando por ressonâncias de madeira
+      sfxClique(t, 1800, 0.6); sfxMetal(t, 700, 0.15, 0.2);
+      const o = ac.createOscillator(); o.type = 'sawtooth';
+      const curva = new Float32Array(24); for (let i = 0; i < 24; i++) curva[i] = 38 + 40 * Math.sin(i * 0.7) * Math.sin(i * 0.23) + Math.random() * 18;
+      o.frequency.setValueCurveAtTime(curva, t + 0.08, 0.95);
+      const mix = ac.createGain(), t0 = t + 0.08;                      // sobe, segura o rangido e solta
+      mix.gain.setValueAtTime(0.0001, t0); mix.gain.exponentialRampToValueAtTime(1.8, t0 + 0.12);
+      mix.gain.setValueAtTime(1.8, t0 + 0.75); mix.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.0);
+      for (const [f, q, v] of [[640, 14, 1], [1150, 16, 0.7], [2300, 18, 0.35]]) {
+        const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (0.95 + Math.random() * 0.1); bp.Q.value = q;
+        const gv = ac.createGain(); gv.gain.value = v; o.connect(bp); bp.connect(gv); gv.connect(mix);
+      }
+      sfxSaida(mix, 1.2); o.start(t + 0.08); o.stop(t + 1.15);
+      break;
+    }
+    case 'porta-bater':    // porta pesada batendo: baque grave + madeira + trinco + eco forte da sala
+      sfxTom(t, 'sine', 120, 38, 1.3, 0.35, 1.2);
+      sfxTom(t, 'triangle', 70, 30, 0.6, 0.5, 1.5);
+      sfxRuido(t, 'lowpass', 1400, 1.2, 1.0, 0.18, 200, 1.8);
+      sfxRuido(t, 'bandpass', 420, 2, 0.5, 0.12, 0, 1.2);
+      sfxClique(t + 0.03, 2600, 0.5); sfxMetal(t + 0.03, 820, 0.25, 0.25);
+      break;
     case 'capsula': {      // cápsula vazia de latão quicando no chão (quanto mais forte, mais alto)
       if (ac.currentTime - SFX.ultimaCapsula < 0.018) return;            // várias juntas não viram um chiado
       SFX.ultimaCapsula = ac.currentTime;

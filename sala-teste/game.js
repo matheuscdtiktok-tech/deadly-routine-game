@@ -228,7 +228,7 @@ function update(dt) {
   player.vx += (ix / len * spd - player.vx) * k; player.vy += (iy / len * spd - player.vy) * k;
   if (Math.abs(player.vx) < 1) player.vx = 0; if (Math.abs(player.vy) < 1) player.vy = 0;
   player.x = Math.max(ROOM.x + 28, Math.min(ROOM.x + ROOM.w - 28, player.x + player.vx * dt));
-  player.y = Math.max(ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.vy * dt));
+  player.y = Math.max(window.roomMinY ? roomMinY(player.x) : ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.vy * dt));
 
   // --- disparo ---
   if (wantShot) {
@@ -305,7 +305,7 @@ function updateRoll(dt) {
   const s = (1 - Math.cos(Math.PI * u)) / 2;
   const step = (s - player.rollPrev) * ROLL_DIST; player.rollPrev = s;
   player.x = Math.max(ROOM.x + 28, Math.min(ROOM.x + ROOM.w - 28, player.x + player.rollDx * step));
-  player.y = Math.max(ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.rollDy * step));
+  player.y = Math.max(window.roomMinY ? roomMinY(player.x) : ROOM.y + 30, Math.min(ROOM.y + ROOM.h - 6, player.y + player.rollDy * step));
   player.frame = Math.min(FRAMES - 1, Math.floor(u * FRAMES));
   player.invuln = u > 0.1 && u < 0.8;     // janela de invencibilidade (para os inimigos)
   if (Math.random() < 0.5 && u > 0.15 && u < 0.85) dust(player.x, player.y, 1);
@@ -321,7 +321,8 @@ function dust(x, y, n) {
 }
 
 function updateWorld(dt) {
-  if (window.updateEnemies) updateEnemies(dt);   // inimigo.js
+  if (window.updateEnemies) updateEnemies(dt);   // grinner.js
+  if (window.updateRooms) updateRooms(dt);       // salas.js: portas e troca de sala
   // --- pegar arma ---
   if (!pickup.taken && Math.hypot(player.x - pickup.x, player.y - pickup.y) < 48) {
     pickup.taken = true; player.hasGun = true; player.ammo = MAG; sfx('engatilhar');
@@ -391,21 +392,22 @@ const floorCanvas = document.createElement('canvas');
 function buildRoom() {
   floorCanvas.width = W; floorCanvas.height = H;
   const f = floorCanvas.getContext('2d');
+  const L = window.ROOM_LOOK || { wall: '#3a2a1f', stripe: '#2b1e16', base: '#5a4330', floor: [122, 96, 70], seam: '#3d2c20' };
   f.fillStyle = '#1a120c'; f.fillRect(0, 0, W, H);
   // parede do fundo (lambri)
-  f.fillStyle = '#3a2a1f'; f.fillRect(ROOM.x - 30, 40, ROOM.w + 60, ROOM.y - 40);
-  f.fillStyle = '#2b1e16';
+  f.fillStyle = L.wall; f.fillRect(ROOM.x - 30, 40, ROOM.w + 60, ROOM.y - 40);
+  f.fillStyle = L.stripe;
   for (let x = ROOM.x - 30; x < ROOM.x + ROOM.w + 30; x += 64) f.fillRect(x, 60, 6, ROOM.y - 70);
-  f.fillStyle = '#5a4330'; f.fillRect(ROOM.x - 30, ROOM.y - 22, ROOM.w + 60, 10);
+  f.fillStyle = L.base; f.fillRect(ROOM.x - 30, ROOM.y - 22, ROOM.w + 60, 10);
   // chão de tábuas
   for (let y = ROOM.y; y < ROOM.y + ROOM.h; y += 32) {
     const off = ((y - ROOM.y) / 32) % 2 ? 0 : 90;
     for (let x = ROOM.x - off; x < ROOM.x + ROOM.w; x += 180) {
       const shade = 0.85 + ((x * 13 + y * 7) % 17) / 100;
-      f.fillStyle = `rgb(${Math.round(122 * shade)},${Math.round(96 * shade)},${Math.round(70 * shade)})`;
+      f.fillStyle = `rgb(${Math.round(L.floor[0] * shade)},${Math.round(L.floor[1] * shade)},${Math.round(L.floor[2] * shade)})`;
       const x0 = Math.max(ROOM.x, x), x1 = Math.min(ROOM.x + ROOM.w, x + 180);
       f.fillRect(x0, y, x1 - x0, 32);
-      f.fillStyle = '#3d2c20'; f.fillRect(x0, y + 30, x1 - x0, 3); f.fillRect(x1 - 3, y, 3, 32);
+      f.fillStyle = L.seam; f.fillRect(x0, y + 30, x1 - x0, 3); f.fillRect(x1 - 3, y, 3, 32);
     }
   }
   // bordas grossas pretas (estilo cartoon)
@@ -538,6 +540,7 @@ function draw() {
   g.save();
   if (shake > 0) { g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= 0.8; if (shake < 0.3) shake = 0; }
   g.drawImage(floorCanvas, 0, 0);
+  if (window.drawDoors) drawDoors();
   // ordena por y: ícone e jogador
   const items = [{ y: pickup.y, f: drawPickup }, { y: player.y, f: drawPlayer }];
   if (window.enemyDrawItems) items.push(...enemyDrawItems());
@@ -554,6 +557,7 @@ function draw() {
   drawFlashes();
   g.restore();
   drawHud();
+  if (window.drawRoomOverlay) drawRoomOverlay();   // escurece na troca de sala
 }
 
 // luz do disparo: brilho quente que se espalha pela sala e some rápido
